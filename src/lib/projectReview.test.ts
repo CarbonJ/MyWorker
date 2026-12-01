@@ -1,0 +1,63 @@
+import { describe, it, expect } from 'vitest'
+import type { Project, Task, WorkLogEntry } from '@/types'
+import { attentionReasons, attentionScore, indexActivity, isReviewDue, reasonLabel } from './projectReview'
+
+const NOW = Date.UTC(2026, 11, 1, 12) // 2026-12-01 12:00 UTC
+const TODAY = '2026-12-01'
+
+const project = (over: Partial<Project> = {}): Project => ({
+  id: 1, workItem: 'P', workDescription: '', ragStatus: 'Green', priorityId: null, latestStatus: '',
+  productAreaId: null, statusId: null, stakeholders: [], tags: [], dueDate: null, isArchived: false,
+  archivedAt: null, reviewedAt: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
+})
+const task = (over: Partial<Task> = {}): Task => ({
+  id: 1, projectId: 1, productAreaId: null, title: 'T', description: '', notes: '', status: 'open', priorityId: null,
+  tags: [], startDate: null, dueDate: null, createdAt: 'x', updatedAt: 'x', completedAt: null, preArchiveStatus: null,
+  isRecurring: false, ...over,
+})
+const log = (createdAt: string, projectId = 1): WorkLogEntry => ({ id: 1, projectId, note: 'n', createdAt, isSystem: false })
+
+const kinds = (p: Project, tasks: Task[], logs: WorkLogEntry[]) =>
+  attentionReasons(p, indexActivity(tasks, logs), TODAY, NOW).map(r => r.kind)
+
+describe('attention reasons', () => {
+  it('is all clear for a recently updated project with a next task', () => {
+    expect(kinds(project(), [task()], [log('2026-11-28 09:00:00')])).toEqual([])
+  })
+
+  it('flags a quiet project, and one never updated once it is two weeks old', () => {
+    expect(kinds(project(), [task()], [log('2026-11-10 09:00:00')])).toEqual(['stale'])
+    expect(kinds(project(), [task()], [])).toEqual(['stale'])
+    expect(kinds(project({ createdAt: '2026-11-25 09:00:00' }), [task()], [])).toEqual([])
+  })
+
+  it('flags no next task, ignoring done tasks', () => {
+    expect(kinds(project(), [task({ status: 'done' })], [log('2026-11-30 09:00:00')])).toEqual(['no_open_tasks'])
+  })
+
+  it('flags overdue tasks and project due dates, most serious first', () => {
+    const r = kinds(project({ dueDate: '2026-11-20' }), [task({ dueDate: '2026-11-30' })], [log('2026-11-30 09:00:00')])
+    expect(r).toEqual(['overdue', 'overdue_tasks'])
+  })
+
+  it('flags a project due within a week, but not later', () => {
+    const logs = [log('2026-11-30 09:00:00')]
+    const soon = attentionReasons(project({ dueDate: '2026-12-04' }), indexActivity([task()], logs), TODAY, NOW)
+    expect(soon.map(reasonLabel)).toEqual(['Due in 3d'])
+    expect(kinds(project({ dueDate: '2026-12-20' }), [task()], logs)).toEqual([])
+  })
+
+  it('ranks late work above quiet work, and Red above Green', () => {
+    expect(attentionScore([{ kind: 'overdue_tasks', count: 1 }], 'Green')).toBeGreaterThan(attentionScore([{ kind: 'stale', days: 20 }], 'Red'))
+    expect(attentionScore([{ kind: 'stale', days: 20 }], 'Red')).toBeGreaterThan(attentionScore([{ kind: 'stale', days: 20 }], 'Green'))
+    expect(attentionScore([], 'Red')).toBe(0)
+  })
+})
+
+describe('review cycle', () => {
+  it('is due when never reviewed or reviewed a full cycle ago', () => {
+    expect(isReviewDue(null, 7, NOW)).toBe(true)
+    expect(isReviewDue('2026-11-28 09:00:00', 7, NOW)).toBe(false)
+    expect(isReviewDue('2026-11-24 09:00:00', 7, NOW)).toBe(true)
+  })
+})

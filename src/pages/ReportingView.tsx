@@ -1,16 +1,15 @@
 import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, Bookmark, X as XIcon } from 'lucide-react'
+import { Clock, Bookmark, X as XIcon, ClipboardCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSearch } from '@/contexts/SearchContext'
-import { getAllProjects } from '@/db/projects'
+import { getAllProjects, markProjectReviewed, restoreProjectReviewed, updateProject } from '@/db/projects'
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import { getAllTasks } from '@/db/tasks'
 import { getAllWorkLogEntries } from '@/db/workLog'
 import { getSavedViewsForPage, upsertSavedView, deleteSavedView } from '@/db/savedViews'
 import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry } from '@/types'
-import { RagBadge } from '@/components/RagBadge'
 import { ReportingExportModal } from '@/components/ReportingExportModal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +18,20 @@ import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { RAG_ORDER, RAG_OPTIONS, pillClass, pillClassActive, dotClass, dotOnPillClass, PILL_DIMMED_CLASS } from '@/lib/colors'
 import { loadGuiSettings, buttonStyle } from '@/lib/guiSettings'
 import { useDataLoader } from '@/hooks/useDataLoader'
-import { fmtDate, isOverdue } from '@/lib/utils'
+import { cn, fmtDate, isOverdue, localToday } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { AttentionList } from '@/components/dashboard/AttentionList'
+import { AreaCoverage, type AreaKey } from '@/components/dashboard/AreaCoverage'
+import { ReviewSession } from '@/components/dashboard/ReviewSession'
+import { RagPicker, StatusCommentEdit } from '@/components/dashboard/InlineEdits'
+import {
+  buildReviewRows, byAttention, indexActivity, loadReviewCycleDays,
+  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, type ProjectReviewRow,
+} from '@/lib/projectReview'
+
+type DashboardTab = 'attention' | 'all'
+const TAB_KEY = 'myworker:dashboard-tab'
+const CYCLE_LABEL: Record<number, string> = { 7: 'Weekly', 14: 'Every 2 weeks', 30: 'Monthly' }
 
 type SortKey = 'staleness' | 'ragStatus' | 'workItem' | 'productArea' | 'priority' | 'latestStatus' | 'projectStatus' | 'openTasks'
 type SortEntry = { key: SortKey; dir: 'asc' | 'desc' }
@@ -144,7 +156,25 @@ export default function ReportingView() {
   const { buttonColor, buttonOpacity } = loadGuiSettings()
   const btnStyle = buttonStyle(buttonColor, buttonOpacity)
 
-  const { data, reload: load } = useDataLoader<PageData>(
+  // Needs attention (default) or the full table
+  const [tab, setTab] = useState<DashboardTab>(() => {
+    try { return localStorage.getItem(TAB_KEY) === 'all' ? 'all' : 'attention' } catch { return 'attention' }
+  })
+  const switchTab = (t: DashboardTab) => {
+    setTab(t)
+    try { localStorage.setItem(TAB_KEY, t) } catch { /* display only */ }
+  }
+  const [cycleDays, setCycleDays] = useState(loadReviewCycleDays)
+  // Fixed while the page is open, so ages don't shift between renders
+  const [now] = useState(Date.now)
+  const changeCycle = (days: number) => {
+    setCycleDays(days)
+    try { localStorage.setItem(REVIEW_CYCLE_KEY, String(days)) } catch { /* display only */ }
+  }
+  // The open review: its queue is fixed at the start; the key starts each one fresh
+  const [review, setReview] = useState<{ key: number; queue: number[]; scopeLabel: string } | null>(null)
+
+  const { data, reload: load, patchData } = useDataLoader<PageData>(
     async () => {
       const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog] = await Promise.all([
         getAllProjects(),
@@ -232,6 +262,15 @@ export default function ReportingView() {
     return ids
   }, [allTasks, activeProjectIds])
 
+  // ── Review: why each project needs attention, and whether it's due for review ──
+
+  const reviewRows = useMemo(
+    () => buildReviewRows(projects, indexActivity(allTasks, allWorkLog), cycleDays, localToday(), now),
+    [projects, allTasks, allWorkLog, cycleDays, now],
+  )
+  const reviewRowById = useMemo(() => new Map(reviewRows.map(r => [r.project.id, r])), [reviewRows])
+  const reviewedCount = reviewRows.filter(r => !r.reviewDue).length
+
   // ── Filtered + sorted list ───────────────────────────────────────────────────
 
   const sorted = useMemo(() => {
@@ -301,6 +340,43 @@ export default function ReportingView() {
       return 0
     })
   }, [projects, sorts, ragFilters, areaFilters, priorityFilters, statusFilters, tagFilters, activeQuickFilter, query, priorities, productAreas, projectStatuses, taskCountsByProject, stalenessMap, overdueTaskProjectIds, allTasks])
+
+  // Needs attention follows the same filters and search as the table
+  const filteredRows = useMemo(
+    () => sorted.map(p => reviewRowById.get(p.id)).filter((r): r is ProjectReviewRow => !!r),
+    [sorted, reviewRowById],
+  )
+  const attentionRows = useMemo(() => filteredRows.filter(r => r.reasons.length > 0).sort(byAttention), [filteredRows])
+  const dueInView = filteredRows.filter(r => r.reviewDue).length
+
+  const startReview = (rows: ProjectReviewRow[], scopeLabel: string) =>
+    setReview({ key: Date.now(), queue: rows.filter(r => r.reviewDue).sort(byAttention).map(r => r.project.id), scopeLabel })
+
+  const reviewArea = (key: AreaKey) => startReview(
+    reviewRows.filter(r => String(r.project.productAreaId ?? '') === key),
+    productAreas.find(a => String(a.id) === key)?.label ?? 'No area',
+  )
+
+  /** Status comment / RAG edited in place: show it at once, then save. */
+  const updateInline = (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus }) => {
+    patchData(d => ({ ...d, projects: d.projects.map(x => x.id === p.id ? { ...x, ...patch } : x) }))
+    updateProject({ id: p.id, ...patch }).catch(err => {
+      toast.error(`Could not save: ${err instanceof Error ? err.message : String(err)}`)
+      load()
+    })
+  }
+
+  const markReviewed = (p: Project) => {
+    const previous = p.reviewedAt
+    markProjectReviewed(p.id)
+      .then(() => {
+        load()
+        toast.success(`Reviewed: ${p.workItem}`, {
+          action: { label: 'Undo', onClick: () => { restoreProjectReviewed(p.id, previous).then(load).catch(console.error) } },
+        })
+      })
+      .catch(err => toast.error(`Could not mark it reviewed: ${err instanceof Error ? err.message : String(err)}`))
+  }
 
   // ── Metrics (single pass) ────────────────────────────────────────────────────
 
@@ -548,7 +624,38 @@ export default function ReportingView() {
       <div className="flex items-center gap-3 px-6 py-3 border-b shrink-0 flex-wrap">
         <div className="mr-2">
           <h1 className="text-lg font-semibold leading-tight">Dashboard</h1>
-          <p className="text-xs text-muted-foreground">{sorted.length} of {projects.length} projects · read-only</p>
+          <p className="text-xs text-muted-foreground">
+            {sorted.length} of {projects.length} projects · {reviewedCount}/{projects.length} reviewed
+          </p>
+        </div>
+
+        {/* Needs attention / All projects */}
+        <div className="inline-flex rounded-md border p-0.5 bg-muted/40">
+          {([['attention', `Needs attention (${attentionRows.length})`], ['all', `All projects (${sorted.length})`]] as const).map(([t, label]) => (
+            <button key={t} type="button" onClick={() => switchTab(t)}
+              className={cn('h-7 px-2.5 rounded text-xs font-medium transition-colors',
+                tab === t ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground')}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Review: start one over what's shown, and the cycle it counts against */}
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" className="h-8 text-xs" style={btnStyle} disabled={dueInView === 0}
+            onClick={() => startReview(filteredRows, filtersActive || query.trim() ? 'Filtered projects' : 'All areas')}
+            title={dueInView === 0 ? 'Everything shown is reviewed for this cycle' : 'Step through each project due for review'}>
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            {dueInView === 0 ? 'All reviewed' : `Start review (${dueInView})`}
+          </Button>
+          <Select value={String(cycleDays)} onValueChange={v => changeCycle(Number(v))}>
+            <SelectTrigger size="sm" className="h-8 text-xs w-[124px]" title="How often each project should be reviewed">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {REVIEW_CYCLE_OPTIONS.map(d => <SelectItem key={d} value={String(d)}>{CYCLE_LABEL[d]}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
 
         {/* RAG filter */}
@@ -960,8 +1067,30 @@ export default function ReportingView() {
         </div>
       )}
 
+      {/* ── Needs attention ─────────────────────────────────────────────── */}
+      {tab === 'attention' && (
+        <div className="flex-1 min-h-0 overflow-auto px-6 py-4 space-y-4">
+          <AreaCoverage
+            rows={reviewRows}
+            productAreas={productAreas}
+            selected={areaFilters}
+            onSelect={key => setAreaFilters(prev => prev.length === 1 && prev[0] === key ? [] : [key])}
+            onReview={reviewArea}
+          />
+          <AttentionList
+            rows={attentionRows}
+            clearCount={filteredRows.length - attentionRows.length}
+            productAreas={productAreas}
+            now={now}
+            onOpen={id => navigate(`/projects/${id}`)}
+            onUpdate={updateInline}
+            onMarkReviewed={markReviewed}
+          />
+        </div>
+      )}
+
       {/* ── Table ───────────────────────────────────────────────────────── */}
-      <div className="flex-1 min-h-0 overflow-auto">
+      {tab === 'all' && <div className="flex-1 min-h-0 overflow-auto">
         <table className="text-sm table-fixed" style={{ width: COL_KEYS.reduce((sum, k) => sum + colWidths[k], 0) }}>
           <colgroup>
             {COL_KEYS.map(k => <col key={k} style={{ width: colWidths[k] }} />)}
@@ -1029,7 +1158,7 @@ export default function ReportingView() {
                   </td>
 
                   {/* RAG */}
-                  <td className="px-3 py-1"><RagBadge status={p.ragStatus} /></td>
+                  <td className="px-3 py-1"><RagPicker value={p.ragStatus} onChange={rag => updateInline(p, { ragStatus: rag })} /></td>
 
                   {/* Work Item */}
                   <td className="pl-5 pr-3 py-1 font-medium">
@@ -1076,12 +1205,15 @@ export default function ReportingView() {
 
                   {/* Latest Status */}
                   <td className="px-3 py-1 overflow-hidden">
-                    {p.latestStatus
-                      ? <ExpandableText textKey={p.latestStatus}>
-                          <span className="text-xs text-muted-foreground">{p.latestStatus}</span>
-                        </ExpandableText>
-                      : <span className="text-xs text-muted-foreground">—</span>
-                    }
+                    <StatusCommentEdit
+                      value={p.latestStatus}
+                      onSave={text => updateInline(p, { latestStatus: text })}
+                      display={p.latestStatus
+                        ? <ExpandableText textKey={p.latestStatus}>
+                            <span className="text-xs text-muted-foreground">{p.latestStatus}</span>
+                          </ExpandableText>
+                        : <span className="text-xs text-muted-foreground">—</span>}
+                    />
                   </td>
 
                   {/* Latest Work Log */}
@@ -1104,7 +1236,21 @@ export default function ReportingView() {
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
+
+      {review && (
+        <ReviewSession
+          key={review.key}
+          queue={review.queue}
+          scopeLabel={review.scopeLabel}
+          onClose={() => { setReview(null); load() }}
+          onChanged={load}
+          onOpenProject={id => navigate(`/projects/${id}`)}
+          productAreas={productAreas}
+          priorities={priorities}
+          projectStatuses={projectStatuses}
+        />
+      )}
 
       {/* ── Export Modal ─────────────────────────────────────────────────── */}
       <ReportingExportModal

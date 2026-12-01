@@ -38,6 +38,8 @@ export interface Project {
   isArchived: boolean
   /** When the project was archived (UTC 'YYYY-MM-DD HH:MM:SS'); null when active. */
   archivedAt: string | null
+  /** When the project was last marked reviewed (UTC 'YYYY-MM-DD HH:MM:SS'); null if never. */
+  reviewedAt: string | null
   createdAt: string
   updatedAt: string
 }

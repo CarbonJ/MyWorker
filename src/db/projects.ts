@@ -36,6 +36,7 @@ function rowToProject(row: Record<string, unknown>): Project {
     dueDate: (row.due_date as string | null) ?? null,
     isArchived: !!(row.is_archived as number),
     archivedAt: (row.archived_at as string | null) ?? null,
+    reviewedAt: (row.reviewed_at as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -193,6 +194,16 @@ export async function updateProject(input: UpdateProjectInput): Promise<void> {
     await renameWikiLinks(current.workItem, input.workItem)
     notifyLinksChanged()
   }
+}
+
+/** Marks the project reviewed now (Dashboard → Weekly Review). */
+export async function markProjectReviewed(id: number): Promise<void> {
+  await run(`UPDATE projects SET reviewed_at = datetime('now') WHERE id = ?`, [id])
+}
+
+/** Puts back an earlier reviewed_at (undo of markProjectReviewed). */
+export async function restoreProjectReviewed(id: number, reviewedAt: string | null): Promise<void> {
+  await run(`UPDATE projects SET reviewed_at = ? WHERE id = ?`, [reviewedAt, id])
 }
 
 /** Moves the project — with its tasks and work log entries — to the Trash. */

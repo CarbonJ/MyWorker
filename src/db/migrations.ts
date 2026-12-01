@@ -753,6 +753,14 @@ const migrations: Migration[] = [
       ${DONE_STATUS_BACKFILL}
     `,
   },
+  {
+    version: 30,
+    up: `
+      -- When the project was last marked reviewed (Dashboard → Weekly Review).
+      -- Not in the updated_at trigger's column list, so a review never marks it edited.
+      ALTER TABLE projects ADD COLUMN reviewed_at TEXT;
+    `,
+  },
 ]
 
 export async function runMigrations(handle: DbHandle): Promise<void> {
