@@ -230,7 +230,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
     <>
     <Dialog open={open} onOpenChange={v => !v && requestClose()}>
       <DialogContent
-        className="max-w-2xl flex flex-col max-h-[90vh]"
+        className="max-w-3xl flex flex-col max-h-[92vh]"
         // Prevent Radix from treating clicks inside Select/Popover portals (rendered
         // outside the Dialog DOM) as "interact outside" — that path triggers dialog-close
         // cleanup which can leave body pointer-events stuck and freeze the form.
@@ -370,8 +370,8 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
             wikiEntities={wikiEntities}
           />
 
-          {/* Status + Priority + Recurring */}
-          <div className="grid grid-cols-3 gap-4 items-end">
+          {/* Status, Priority, Start and Due on one row */}
+          <div className="grid grid-cols-4 gap-3">
             <div className={fieldClass}>
               <Label>Status</Label>
               <Select value={status} onValueChange={v => setStatus(v as TaskStatus)}>
@@ -401,23 +401,6 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
               </Select>
             </div>
 
-            <div
-              className="flex items-center gap-2.5 h-9"
-              title="When completed, prompts for the next due date"
-            >
-              <Checkbox
-                id="task-recurring"
-                checked={isRecurring}
-                onCheckedChange={v => setIsRecurring(!!v)}
-              />
-              <Label htmlFor="task-recurring" className="cursor-pointer font-normal">
-                Recurring task
-              </Label>
-            </div>
-          </div>
-
-          {/* Dates */}
-          <div className="grid grid-cols-2 gap-4">
             <div className={fieldClass}>
               <Label>Start Date</Label>
               <Popover>
@@ -488,13 +471,30 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
             </div>
           </div>
 
-          {/* Tags */}
-          <TagInput
-            id="task-tags"
-            value={tags}
-            onChange={setTags}
-            suggestions={knownTags}
-          />
+          {/* Tags + Recurring */}
+          <div className="flex items-start gap-4">
+            <div className="flex-1 min-w-0">
+              <TagInput
+                id="task-tags"
+                value={tags}
+                onChange={setTags}
+                suggestions={knownTags}
+              />
+            </div>
+            <div
+              className="flex items-center gap-2.5 h-9 mt-[22px] shrink-0"
+              title="When completed, prompts for the next due date"
+            >
+              <Checkbox
+                id="task-recurring"
+                checked={isRecurring}
+                onCheckedChange={v => setIsRecurring(!!v)}
+              />
+              <Label htmlFor="task-recurring" className="cursor-pointer font-normal">
+                Recurring task
+              </Label>
+            </div>
+          </div>
         </div>
 
         <DialogFooter className="flex items-center shrink-0">

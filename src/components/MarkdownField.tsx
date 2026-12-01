@@ -13,7 +13,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { Label } from '@/components/ui/label'
 import type { WikiEntity } from '@/types'
-import { Maximize2, Fullscreen, Minimize2, Bold, Italic, Heading1, Heading2, Heading3, Pilcrow, Code2, Highlighter, Strikethrough, Code, Quote, ListChecks, List, ListOrdered } from 'lucide-react'
+import { Maximize2, Fullscreen, Minimize2, Bold, Italic, Heading1, Heading2, Heading3, Pilcrow, Code2, Highlighter, Strikethrough, Code, Link2, Quote, ListChecks, List, ListOrdered } from 'lucide-react'
 import { Table as TipTapTable, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
@@ -28,6 +28,7 @@ import { findHashtags, tagKey } from '@/lib/tags'
 import { entityRoute } from '@/lib/wikiRoutes'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { useTagNames } from '@/hooks/useTagNames'
+import { LinkDialog, type LinkDraft } from '@/components/LinkDialog'
 
 // Extend Highlight with tiptap-markdown serializer so ==text== roundtrips correctly.
 const HighlightMarkdown = Highlight.extend({
@@ -324,6 +325,13 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
     navigateRef.current(entityRoute(entity))
   }
 
+  // Cmd/Ctrl+Shift+K link dialog. `target` is where the link goes: a range in the rich
+  // editor, or a selection in the raw-markdown textarea.
+  const [linkDraft, setLinkDraft] = useState<(LinkDraft & {
+    target: { kind: 'rich'; from: number; to: number; original: string } | { kind: 'raw'; el: HTMLTextAreaElement; start: number; end: number }
+  }) | null>(null)
+  const openLinkDialogRef = useRef<() => void>(() => {})
+
   const editor = useEditor({
     extensions: [
       // Code is not prose: no spellcheck squiggles inside it
@@ -395,6 +403,12 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
             return true
           }
         }
+        // Cmd/Ctrl+Shift+K: link the selection (Cmd/Ctrl+K stays the command palette)
+        if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+          event.preventDefault()
+          openLinkDialogRef.current()
+          return true
+        }
         if (event.key === 'Escape') {
           // Always stop propagation so the global App.tsx Escape → navigate('/') handler
           // doesn't fire while the user is typing inside any MarkdownField.
@@ -463,6 +477,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       highlight: e.isActive('highlight'),
       strike: e.isActive('strike'),
       code: e.isActive('code'),
+      link: e.isActive('link'),
       h1: e.isActive('heading', { level: 1 }),
       h2: e.isActive('heading', { level: 2 }),
       h3: e.isActive('heading', { level: 3 }),
@@ -616,6 +631,72 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
   }, [editor])
   selectWikiSuggestionRef.current = selectWikiSuggestion
 
+  openLinkDialogRef.current = () => {
+    if (!editor) return
+    // Inside an existing link with nothing selected: edit that whole link
+    if (editor.state.selection.empty && editor.isActive('link')) editor.commands.extendMarkRange('link')
+    const { from, to } = editor.state.selection
+    const text = editor.state.doc.textBetween(from, to, ' ')
+    const url = (editor.getAttributes('link').href as string | undefined) ?? ''
+    setLinkDraft({ text, url, existing: !!url, target: { kind: 'rich', from, to, original: text } })
+  }
+
+  // Raw markdown: Cmd/Ctrl+Shift+K opens the same dialog for the textarea's selection
+  const handleRawKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      const el = e.currentTarget
+      setLinkDraft({ text: value.slice(el.selectionStart, el.selectionEnd), url: '', existing: false, target: { kind: 'raw', el, start: el.selectionStart, end: el.selectionEnd } })
+      return
+    }
+    onKeyDown?.(e)
+  }
+
+  const closeLinkDialog = () => {
+    const target = linkDraft?.target
+    setLinkDraft(null)
+    if (target?.kind === 'raw') requestAnimationFrame(() => target.el.focus())
+    else editor?.commands.focus()
+  }
+
+  const applyLink = (text: string, href: string) => {
+    const target = linkDraft?.target
+    if (!target) return
+    if (target.kind === 'raw') {
+      const md = `[${text.replace(/[[\]]/g, '\\$&')}](${href.replace(/[()\s]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})`
+      onChange(value.slice(0, target.start) + md + value.slice(target.end))
+      setLinkDraft(null)
+      requestAnimationFrame(() => {
+        target.el.focus()
+        target.el.setSelectionRange(target.start + md.length, target.start + md.length)
+      })
+      return
+    }
+    if (!editor) return
+    const chain = editor.chain().focus()
+    if (text === target.original && target.from !== target.to) {
+      // Same text: link it in place, keeping any formatting
+      chain.setTextSelection({ from: target.from, to: target.to }).extendMarkRange('link').setLink({ href })
+    } else {
+      chain.insertContentAt({ from: target.from, to: target.to }, { type: 'text', text, marks: [{ type: 'link', attrs: { href } }] })
+    }
+    // Leave the caret after the link, not inside it
+    chain.command(({ tr }) => { tr.removeStoredMark(editor.schema.marks.link); return true }).run()
+    setLinkDraft(null)
+  }
+
+  const removeLink = () => {
+    const target = linkDraft?.target
+    if (editor && target?.kind === 'rich') {
+      editor.chain().focus().setTextSelection({ from: target.from, to: target.to }).extendMarkRange('link').unsetLink().run()
+    }
+    setLinkDraft(null)
+  }
+
+  const linkDialog = (
+    <LinkDialog draft={linkDraft} onSubmit={applyLink} onRemove={removeLink} onClose={closeLinkDialog} />
+  )
+
   const sizeIcon = sizeMode === 'default'
     ? <Maximize2 size={14} />
     : sizeMode === 'large'
@@ -664,6 +745,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       <ToolbarBtn active={tb.highlight} onClick={() => editor.chain().focus().toggleHighlight().run()} title="Highlight (==text==)"><Highlighter size={13} /></ToolbarBtn>
       <ToolbarBtn active={tb.strike} onClick={() => editor.chain().focus().toggleStrike().run()} title="Strikethrough (~~text~~)"><Strikethrough size={13} /></ToolbarBtn>
       <ToolbarBtn active={tb.code} onClick={() => editor.chain().focus().toggleCode().run()} title="Inline code (`text`)"><Code size={13} /></ToolbarBtn>
+      <ToolbarBtn active={tb.link} onClick={() => openLinkDialogRef.current()} title="Link (⌘⇧K)"><Link2 size={13} /></ToolbarBtn>
       <div className="w-px h-4 bg-border mx-0.5" />
       <ToolbarBtn active={tb.h1} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} title="Heading 1"><Heading1 size={13} /></ToolbarBtn>
       <ToolbarBtn active={tb.h2} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()} title="Heading 2"><Heading2 size={13} /></ToolbarBtn>
@@ -721,7 +803,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       onChange={e => onChange(e.target.value)}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      onKeyDown={onKeyDown}
+      onKeyDown={handleRawKeyDown}
       placeholder={placeholder}
       className={containerClass + ' font-mono resize-none w-full'}
       style={{ minHeight }}
@@ -833,7 +915,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
             <textarea
               value={value}
               onChange={e => onChange(e.target.value)}
-              onKeyDown={onKeyDown}
+              onKeyDown={handleRawKeyDown}
               placeholder={placeholder}
               className="flex-1 p-4 font-mono text-base resize-none outline-none bg-background"
               spellCheck
@@ -852,6 +934,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
           </div>
         </div>
         {wikiDropdown}
+        {linkDialog}
       </>
     )
   }
@@ -873,6 +956,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
         </div>
       )}
       {wikiDropdown}
+      {linkDialog}
     </div>
   )
 }

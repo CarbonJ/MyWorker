@@ -788,23 +788,6 @@ export default function Prime() {
           </PopoverContent>
         </Popover>
 
-        {/* Expand / Collapse all — right side */}
-        <div className="ml-auto flex items-center gap-1">
-          <button
-            onClick={() => setExpandedProjects(new Set(projectsWithTasks.map(p => p.id)))}
-            className="h-8 px-2 flex items-center justify-center border rounded-md text-sm hover:bg-accent transition-colors"
-            title="Expand all projects"
-          >
-            +
-          </button>
-          <button
-            onClick={() => setExpandedProjects(new Set())}
-            className="h-8 px-2 flex items-center justify-center border rounded-md text-sm hover:bg-accent transition-colors"
-            title="Collapse all projects"
-          >
-            −
-          </button>
-        </div>
       </div>
 
       {/* ── Toolbar row 2 — Area filter + Upcoming ── */}
@@ -880,7 +863,9 @@ export default function Prime() {
       {/* ── Split pane ── */}
       <SplitPane
         initialSplitPct={70}
-        left={<LeftPane filteredProjects={filteredProjects} projectSorts={projectSorts} onSort={handleProjectSort} ctx={rowCtx} />}
+        left={<LeftPane filteredProjects={filteredProjects} projectSorts={projectSorts} onSort={handleProjectSort} ctx={rowCtx}
+          onExpandAll={() => setExpandedProjects(new Set(projectsWithTasks.map(p => p.id)))}
+          onCollapseAll={() => setExpandedProjects(new Set())} />}
         right={<RightPane generalTasks={generalTasks} generalSorts={generalSorts} onSort={handleGeneralSort} generalStatusFilters={generalStatusFilters} setGeneralStatusFilters={setGeneralStatusFilters} ctx={genCtx} />}
       />
 
@@ -964,18 +949,26 @@ function SortInd({ col, sorts }: { col: ProjectSortKey; sorts: ProjectSortEntry[
   )
 }
 
-function LeftPane({ filteredProjects, projectSorts, onSort, ctx }: {
+function LeftPane({ filteredProjects, projectSorts, onSort, ctx, onExpandAll, onCollapseAll }: {
   filteredProjects: Project[]
   projectSorts: ProjectSortEntry[]
   onSort: (col: ProjectSortKey) => void
   ctx: ProjectRowsCtx
+  onExpandAll: () => void
+  onCollapseAll: () => void
 }) {
+  const expandBtn = 'h-5 w-5 flex items-center justify-center border rounded text-xs leading-none hover:bg-accent transition-colors'
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Panel header */}
       <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/30 shrink-0">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Projects</span>
         <span className="text-xs text-muted-foreground">({filteredProjects.length})</span>
+        {/* Expand / collapse every project's tasks — small, so the header keeps its height */}
+        <div className="flex items-center gap-1 ml-1">
+          <button type="button" onClick={onExpandAll} className={expandBtn} title="Expand all projects">+</button>
+          <button type="button" onClick={onCollapseAll} className={expandBtn} title="Collapse all projects">−</button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-auto">

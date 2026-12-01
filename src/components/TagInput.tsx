@@ -39,6 +39,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
   const [raw, setRaw] = useState(() => value.join(', '))
   const [dropdownItems, setDropdownItems] = useState<string[]>([])
   const [highlightedIdx, setHighlightedIdx] = useState(-1)
+  const [openUp, setOpenUp] = useState(false)
   const focusedRef = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -67,6 +68,12 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
     }).slice(0, 8)
     setDropdownItems(matches)
     setHighlightedIdx(-1)
+    // Open upward when the list wouldn't fit below (e.g. Tags as a dialog's last field,
+    // where opening down would make the dialog scroll)
+    const box = containerRef.current?.getBoundingClientRect()
+    const bounds = (containerRef.current?.closest('[role="dialog"]') as HTMLElement | null)?.getBoundingClientRect()
+    const bottom = Math.min(bounds?.bottom ?? window.innerHeight, window.innerHeight)
+    setOpenUp(!!box && box.bottom + matches.length * 32 + 8 > bottom && box.top - matches.length * 32 > (bounds?.top ?? 0))
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -136,7 +143,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
       />
       {/* Autocomplete dropdown */}
       {dropdownItems.length > 0 && (
-        <div className="absolute z-50 left-0 right-0 top-full mt-0.5 bg-popover border border-border rounded-md shadow-md overflow-hidden">
+        <div className={`absolute z-50 left-0 right-0 bg-popover border border-border rounded-md shadow-md overflow-hidden ${openUp ? 'bottom-full mb-0.5' : 'top-full mt-0.5'}`}>
           {dropdownItems.map((item, idx) => (
             <button
               key={item}

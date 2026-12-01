@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toLocalDateString, localToday, localTomorrow, isOverdue, isDueToday, fmtDate, getUpcomingCutoff, nextDayShortcut } from './utils'
+import { toLocalDateString, localToday, localTomorrow, isOverdue, isDueToday, fmtDate, getUpcomingCutoff, nextDayShortcut, normalizeUrl } from './utils'
 
 function shiftDays(days: number): string {
   const d = new Date()
@@ -86,5 +86,15 @@ describe('nextDayShortcut', () => {
     const fri = nextDayShortcut(new Date(2026, 10, 13))
     expect(fri.date).toBe('2026-11-16')
     expect(fri.label).not.toBe('Tomorrow')
+  })
+})
+
+describe('normalizeUrl', () => {
+  it('adds a scheme when one is missing', () => {
+    expect(normalizeUrl('example.com/a')).toBe('https://example.com/a')
+    expect(normalizeUrl('  jane@example.com ')).toBe('mailto:jane@example.com')
+    expect(normalizeUrl('https://x.org')).toBe('https://x.org')
+    expect(normalizeUrl('mailto:a@b.c')).toBe('mailto:a@b.c')
+    expect(normalizeUrl('  ')).toBe('')
   })
 })

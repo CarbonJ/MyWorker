@@ -36,10 +36,10 @@ type DueItem =
 const LEVEL_STYLE: Record<LoadLevel, { cell: string; badge: string; swatch: string; label: string }> = {
   free:       { cell: 'bg-sky-100/70 dark:bg-sky-950/60', badge: 'bg-sky-200 text-sky-900 dark:bg-sky-900 dark:text-sky-100', swatch: 'bg-sky-200 dark:bg-sky-900', label: 'Free' },
   light:      { cell: 'bg-sky-50 dark:bg-sky-950/30', badge: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200', swatch: 'bg-sky-100 dark:bg-sky-950', label: 'Light' },
-  normal:     { cell: '', badge: 'bg-muted text-muted-foreground', swatch: 'bg-muted', label: 'Normal' },
+  normal:     { cell: '', badge: 'bg-muted text-foreground', swatch: 'bg-muted', label: 'Normal' },
   busy:       { cell: 'bg-orange-50 dark:bg-orange-950/30', badge: 'bg-orange-200 text-orange-900 dark:bg-orange-900 dark:text-orange-100', swatch: 'bg-orange-200 dark:bg-orange-900', label: 'Busy' },
   overloaded: { cell: 'bg-red-100/70 dark:bg-red-950/60', badge: 'bg-red-600 text-white dark:bg-red-700', swatch: 'bg-red-600 dark:bg-red-700', label: 'Overloaded' },
-  unrated:    { cell: '', badge: 'bg-muted text-muted-foreground', swatch: '', label: '' },
+  unrated:    { cell: '', badge: 'bg-muted text-foreground', swatch: '', label: '' },
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -68,7 +68,7 @@ function LoadBadge({ level, count }: { level: LoadLevel; count: number }) {
   if (level === 'unrated' && count === 0) return null
   const style = LEVEL_STYLE[level]
   return (
-    <span className={`text-[10px] font-semibold rounded px-1.5 tabular-nums ${style.badge}`}
+    <span className={`text-[11px] font-bold rounded px-1.5 tabular-nums ${style.badge}`}
       title={level === 'unrated' ? `${count} due` : `${style.label} — ${count} due`}>
       {count}
     </span>
@@ -99,6 +99,13 @@ export default function CalendarPage() {
   // Drag and drop: the item being dragged, and the day it is over
   const dragItem = useRef<DueItem | null>(null)
   const [dropDay, setDropDay] = useState<string | null>(null)
+  // Month view: weeks (by first day) opened to double height to show every item
+  const [expandedWeeks, setExpandedWeeks] = useState<Set<string>>(() => new Set())
+  const toggleWeek = (first: string) => setExpandedWeeks(prev => {
+    const next = new Set(prev)
+    if (!next.delete(first)) next.add(first)
+    return next
+  })
 
   const load = useCallback(() => {
     Promise.all([getAllTasks(), getAllProjects()])
@@ -339,35 +346,42 @@ export default function CalendarPage() {
   const fitsWithMore = Math.max(1, Math.floor((rowPx - CELL_CHROME_PX + 2 - MORE_PX) / CHIP_PX))
 
   // One day's cell. `month` is set in the month view: days outside the month at the
-  // top of the scroll are dimmed, and the first shown day of each month is labelled.
-  const dayCell = (day: string, month?: { outside: boolean; startsMonth: boolean }) => {
+  // top of the scroll are dimmed, the first shown day of each month is labelled, and
+  // "+N more" opens the whole week to double height (every item, scrolling if needed).
+  const dayCell = (day: string, month?: { outside: boolean; startsMonth: boolean; expanded: boolean; toggle: () => void }) => {
     const items = (itemsByDate.get(day) ?? [])
       .slice()
       .sort((a, b) => (a.kind === 'project' ? 0 : 1) - (b.kind === 'project' ? 0 : 1))
     const level = rateDay(day, items.length, today, businessDays, baseline)
     const d = parseLocalDate(day)
-    const limit = !month ? items.length : items.length > fitsAll ? fitsWithMore : fitsAll
+    const limit = !month || month.expanded ? items.length : items.length > fitsAll ? fitsWithMore : fitsAll
     const shown = items.slice(0, limit)
     return (
       <div key={day} {...dropTarget(day)}
-        className={`border-r border-b p-1.5 flex flex-col gap-1 min-w-0 transition-opacity ${LEVEL_STYLE[level].cell} ${month?.outside ? 'opacity-50' : ''} ${dropDay === day ? 'ring-2 ring-inset ring-primary' : ''}`}>
+        className={`border-r border-b p-1.5 flex flex-col gap-1 min-w-0 min-h-0 transition-opacity ${LEVEL_STYLE[level].cell} ${month?.outside ? 'opacity-50' : ''} ${dropDay === day ? 'ring-2 ring-inset ring-primary' : ''}`}>
         <div className="flex items-center justify-between gap-1">
           <button type="button"
             onClick={() => { setAnchor(day); switchView('week') }}
             title="Show this week"
-            className={`text-xs rounded px-1 ${day === today ? 'bg-primary text-primary-foreground font-semibold' : month?.startsMonth ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+            className={`text-xs font-bold rounded px-1 ${day === today ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-accent'}`}>
             {!month
               ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
               : month.startsMonth ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : d.getDate()}
           </button>
           <LoadBadge level={level} count={items.length} />
         </div>
-        <div className={`flex flex-col min-w-0 ${month ? 'gap-0.5' : 'gap-1'}`}>
+        <div className={`flex flex-col min-w-0 ${month ? 'gap-0.5' : 'gap-1'} ${month?.expanded ? 'flex-1 min-h-0 overflow-y-auto' : ''}`}>
           {shown.map(item => itemChip(item, !!month, day))}
-          {items.length > limit && (
-            <button type="button" onClick={() => { setAnchor(day); switchView('week') }}
-              className="text-[10px] leading-[14px] text-muted-foreground hover:text-foreground text-left px-1.5">
+          {month && items.length > limit && (
+            <button type="button" onClick={month.toggle} title="Show every item in this week"
+              className="text-[10px] leading-[14px] font-medium text-muted-foreground hover:text-foreground text-left px-1.5">
               +{items.length - limit} more
+            </button>
+          )}
+          {month?.expanded && items.length > fitsAll && (
+            <button type="button" onClick={month.toggle}
+              className="text-[10px] leading-[14px] font-medium text-muted-foreground hover:text-foreground text-left px-1.5">
+              Show less
             </button>
           )}
         </div>
@@ -438,18 +452,23 @@ export default function CalendarPage() {
       ) : (
         // Month view: weeks scroll continuously from month to month
         <div ref={scrollRef} onScroll={onMonthScroll} className="relative flex-1 min-h-0 overflow-y-auto">
-          {weeks.map((week, i) => (
-            <div key={week[0]} ref={el => { rowRefs.current[i] = el }} className="grid"
-              style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, minHeight: rowPx }}>
-              {week.map((day, j) => {
-                const prev = j > 0 ? week[j - 1] : weeks[i - 1]?.at(-1)
-                return dayCell(day, {
-                  outside: day.slice(0, 7) !== visibleMonth,
-                  startsMonth: !prev || prev.slice(0, 7) !== day.slice(0, 7),
-                })
-              })}
-            </div>
-          ))}
+          {weeks.map((week, i) => {
+            const expanded = expandedWeeks.has(week[0])
+            return (
+              <div key={week[0]} ref={el => { rowRefs.current[i] = el }} className="grid"
+                style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, ...(expanded ? { height: rowPx * 2 } : { minHeight: rowPx }) }}>
+                {week.map((day, j) => {
+                  const prev = j > 0 ? week[j - 1] : weeks[i - 1]?.at(-1)
+                  return dayCell(day, {
+                    outside: day.slice(0, 7) !== visibleMonth,
+                    startsMonth: !prev || prev.slice(0, 7) !== day.slice(0, 7),
+                    expanded,
+                    toggle: () => toggleWeek(week[0]),
+                  })
+                })}
+              </div>
+            )
+          })}
         </div>
       )}
 

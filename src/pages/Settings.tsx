@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { exportToJson, importFromJson } from '@/db/importExport'
 import { getAssetsFolderName, setAssetsFolderName, DEFAULT_ASSETS_FOLDER, findUnusedAssets, deleteAssetImage, type UnusedAsset } from '@/db/assets'
 import { Input } from '@/components/ui/input'
-import { setUserFolderHandle, query, checkFolderSync, persistToUserFolder, getFolderSaveStatus, FOLDER_SAVE_EVENT, listSnapshots, SNAPSHOT_FOLDER, SNAPSHOT_DAYS, SNAPSHOT_MONTHS, isStoragePersisted, requestPersistentStorage } from '@/db'
+import { setUserFolderHandle, query, checkFolderSync, persistToUserFolder, getFolderSaveStatus, FOLDER_SAVE_EVENT, listSnapshots, getStorageFolder, SNAPSHOT_FOLDER, SNAPSHOT_DAYS, SNAPSHOT_MONTHS, isStoragePersisted, requestPersistentStorage } from '@/db'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TRASH_DAYS } from '@/db/trash'
 import { getAllNotebookPages } from '@/db/notebook'
@@ -46,6 +46,8 @@ export default function Settings() {
   // ?tab=data opens a tab directly (e.g. from Data Health)
   const [searchParams] = useSearchParams()
   useEffect(() => { listSnapshots().then(setSnapshots).catch(() => setSnapshots([])) }, [folderSave.lastSavedAt])
+  // Browsers reveal only the chosen folder's own name, not its full location
+  const [storageFolderName, setStorageFolderName] = useState(() => getStorageFolder()?.name ?? null)
   const [mirror, setMirror] = useState<MirrorResult | null>(() => getLastMirrorResult())
   const [mirrorBusy, setMirrorBusy] = useState(false)
   useEffect(() => {
@@ -263,6 +265,7 @@ export default function Settings() {
     try {
       const handle = await window.showDirectoryPicker({ mode: 'readwrite' })
       setUserFolderHandle(handle)
+      setStorageFolderName(handle.name)
       // Persist to IndexedDB
       await new Promise<void>((resolve, reject) => {
         const req = indexedDB.open('myworker-meta', 1)
@@ -536,7 +539,7 @@ export default function Settings() {
               </div>
               <p className="text-xs text-muted-foreground">
                 Opens a searchable pop-up giving fast access to every screen and action without using the nav bar.
-                Type any word to filter — results update instantly.
+                Type any word to filter — results update instantly. Works everywhere, including while typing in a note.
               </p>
               <div className="border rounded-md divide-y divide-border text-sm overflow-hidden">
                 {/* Navigate */}
@@ -596,6 +599,26 @@ export default function Settings() {
                     keys: ['⌘', 'Shift', 'T'],
                     alt:  'Ctrl+Shift+T',
                     desc: 'Open quick task creation modal (global)',
+                  },
+                  {
+                    keys: ['⌘', 'Shift', 'K'],
+                    alt:  'Ctrl+Shift+K',
+                    desc: 'In a text editor: insert a link (pre-fills the selected text), or edit the link under the cursor',
+                  },
+                  {
+                    keys: ['⌘', 'Enter'],
+                    alt:  'Ctrl+Enter',
+                    desc: 'Save in editors and modals',
+                  },
+                  {
+                    keys: ['[['],
+                    alt:  null,
+                    desc: 'In a text editor: link to a note, project, contact or area (suggestions appear as you type)',
+                  },
+                  {
+                    keys: ['#'],
+                    alt:  null,
+                    desc: 'In a text editor: add a tag (existing tags are suggested); ⌘/Ctrl-click a tag to open it on the Tags screen',
                   },
                   {
                     keys: ['Esc'],
@@ -661,6 +684,10 @@ export default function Settings() {
                     </span>
                   ) : null}
                 </div>
+                <p className="text-xs text-muted-foreground/70 font-mono -mt-2"
+                  title="Browsers only reveal the name of the folder you picked, not where it is on disk">
+                  {storageFolderName ? `…/${storageFolderName}/myworker-data.json` : 'No folder chosen'}
+                </p>
                 <div className="pt-2 space-y-1.5 max-w-sm">
                   <label htmlFor="assets-folder" className="text-sm font-medium">Image assets folder</label>
                   <Input
@@ -674,6 +701,9 @@ export default function Settings() {
                       setAssetsFolder(clean)
                     }}
                   />
+                  {storageFolderName && (
+                    <p className="text-xs text-muted-foreground/70 font-mono">…/{storageFolderName}/{assetsFolder.trim() || DEFAULT_ASSETS_FOLDER}/</p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Subfolder (next to your database) where pasted images are stored. Changing this only affects newly pasted images; existing files stay in the earlier folder and keep working from there.
                   </p>

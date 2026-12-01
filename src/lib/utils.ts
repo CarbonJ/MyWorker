@@ -119,3 +119,15 @@ export function dueDateTextClass(dueDate: string | null): string {
   if (dueDate === today) return 'text-amber-600 dark:text-amber-400 font-medium'
   return 'text-muted-foreground'
 }
+
+/**
+ * A URL as typed, made usable: "example.com" → "https://example.com" and
+ * "name@example.com" → "mailto:name@example.com". Anything with a scheme is kept.
+ */
+export function normalizeUrl(raw: string): string {
+  const url = raw.trim()
+  if (!url) return ''
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return url
+  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(url)) return `mailto:${url}`
+  return `https://${url.replace(/^\/+/, '')}`
+}
