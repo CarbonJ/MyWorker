@@ -16,6 +16,7 @@ import { Calendar } from '@/components/ui/calendar'
 import { CalendarIcon } from 'lucide-react'
 import { TagInput } from '@/components/TagInput'
 import { localToday, nextDayShortcut, toLocalDateString } from '@/lib/utils'
+import { askConfirm } from '@/lib/confirm'
 
 interface Props {
   project?: Project | null   // null/undefined = create mode, Project = edit mode
@@ -160,7 +161,7 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
   }
 
   const handleDelete = async () => {
-    if (!project || !confirm(`Delete "${project.workItem}" and its tasks and work log? It moves to the Trash, where you can restore it for 30 days.`)) return
+    if (!project || !(await askConfirm(`Delete "${project.workItem}" and its tasks and work log? It moves to the Trash, where you can restore it for 30 days.`, { title: 'Move to Trash?', confirmLabel: 'Move to Trash', destructive: true }))) return
     try {
       await deleteProject(project.id)
       toast.success('Project deleted')

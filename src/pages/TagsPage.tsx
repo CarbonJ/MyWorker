@@ -17,6 +17,7 @@ import { recordRoute } from '@/lib/refRoutes'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { askConfirm } from '@/lib/confirm'
 
 const GROUPS: { type: TagSourceType; label: string; icon: typeof ENTITY_ICONS.tag }[] = [
   { type: 'project', label: 'Projects', icon: ENTITY_ICONS.project },
@@ -175,10 +176,11 @@ export default function TagsPage() {
   const handleDelete = async () => {
     if (!selected || busy) return
     const n = selected.refs.length
-    if (!confirm(
+    if (!await askConfirm(
       `Delete the tag "${selected.name}" from ${n} record${n === 1 ? '' : 's'}?\n\n` +
       `It is removed from tag fields; where it is written inline, "#${selected.name}" becomes the plain word "${selected.name}". ` +
       `The records themselves are not deleted. This cannot be undone.`,
+      { title: 'Delete tag?', confirmLabel: 'Delete tag', destructive: true },
     )) return
     setBusy(true)
     try {

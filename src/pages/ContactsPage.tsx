@@ -16,6 +16,7 @@ import type { Contact, WikiEntity } from '@/types'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command'
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
+import { askConfirm } from '@/lib/confirm'
 
 interface FormState {
   name: string
@@ -268,7 +269,7 @@ export default function ContactsPage() {
   }
 
   const handleDelete = async (c: Contact) => {
-    if (!confirm(`Delete contact "${c.name}"? It moves to the Trash, where you can restore it for 30 days.`)) return
+    if (!(await askConfirm(`Delete contact "${c.name}"? It moves to the Trash, where you can restore it for 30 days.`, { title: 'Move to Trash?', confirmLabel: 'Move to Trash', destructive: true }))) return
     try {
       await deleteContact(c.id)
       toast.success('Contact deleted')

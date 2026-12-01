@@ -22,6 +22,7 @@ import type { TagRef } from '@/db/tags'
 import { recordRoute } from '@/lib/refRoutes'
 import { loadGuiSettings, altRowStyle } from '@/lib/guiSettings'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
+import { askConfirm } from '@/lib/confirm'
 
 interface Props {
   projectId: number
@@ -95,20 +96,20 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
     : mergedItems
 
   /** True if it's fine to drop the entry edit in progress (nothing changed, or the user agreed). */
-  const canDiscardEdit = () => {
+  const canDiscardEdit = async () => {
     if (editingId === null) return true
     const original = workLog.find(e => e.id === editingId)?.note ?? ''
-    return editDraft.trim() === original.trim() || confirm('Discard your unsaved changes to this entry?')
+    return editDraft.trim() === original.trim() || askConfirm('Discard your unsaved changes to this entry?', { title: 'Discard changes?', confirmLabel: 'Discard', destructive: true })
   }
 
-  const startEdit = (entry: WorkLogEntry) => {
-    if (!canDiscardEdit()) return
+  const startEdit = async (entry: WorkLogEntry) => {
+    if (!(await canDiscardEdit())) return
     setEditingId(entry.id)
     setEditDraft(entry.note)
   }
 
-  const cancelEdit = () => {
-    if (!canDiscardEdit()) return
+  const cancelEdit = async () => {
+    if (!(await canDiscardEdit())) return
     setEditingId(null)
     setEditDraft('')
   }
@@ -128,7 +129,7 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
   }
 
   const handleDelete = async (entry: WorkLogEntry) => {
-    if (!confirm('Delete this work log entry? It moves to the Trash, where you can restore it for 30 days.')) return
+    if (!(await askConfirm('Delete this work log entry? It moves to the Trash, where you can restore it for 30 days.', { title: 'Move to Trash?', confirmLabel: 'Move to Trash', destructive: true }))) return
     try {
       await deleteWorkLogEntry(entry.id)
       onSaved()

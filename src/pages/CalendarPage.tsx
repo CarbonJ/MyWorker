@@ -207,6 +207,15 @@ export default function CalendarPage() {
     return () => ro.disconnect()
   }, [view])
 
+  // When rows change height (first fit to the screen, window resize) keep the same
+  // row at the top; otherwise the opening scroll to today lands months earlier
+  const prevRowPx = useRef(rowPx)
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (el && view === 'month' && prevRowPx.current !== rowPx) el.scrollTop = el.scrollTop * rowPx / prevRowPx.current
+    prevRowPx.current = rowPx
+  }, [rowPx, view])
+
   const onMonthScroll = () => {
     const el = scrollRef.current
     if (!el) return

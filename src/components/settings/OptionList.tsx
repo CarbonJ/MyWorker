@@ -21,6 +21,7 @@ import { useDataLoader } from '@/hooks/useDataLoader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ColorPicker } from './ColorPicker'
+import { askConfirm } from '@/lib/confirm'
 
 export function OptionList({ type, title }: { type: DropdownType; title: string }) {
   const { handleError } = useErrorHandler()
@@ -85,7 +86,7 @@ export function OptionList({ type, title }: { type: DropdownType; title: string 
     const msg = (usageCount > 0
       ? `"${opt.label}" is used by ${usageCount} project${usageCount !== 1 ? 's' : ''} or task${usageCount !== 1 ? 's' : ''}. Deleting it will clear that ${noun} from those items. Continue?`
       : `Delete "${opt.label}"?`) + doneNote
-    if (!confirm(msg)) return
+    if (!(await askConfirm(msg, { title: 'Delete?', confirmLabel: 'Delete', destructive: true }))) return
     try {
       await deleteDropdownOption(opt.id)
       load()

@@ -19,6 +19,7 @@ import { ChevronsUpDown, Check, X, CalendarIcon } from 'lucide-react'
 import { cn, fmtDate, localToday, nextDayShortcut, toLocalDateString } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { TagInput } from '@/components/TagInput'
+import { askConfirm } from '@/lib/confirm'
 
 interface Props {
   projectId?: number | null            // initial project; undefined = no default
@@ -119,9 +120,9 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
   ])
 
   /** Close without saving — asks first if there are unsaved changes. */
-  const requestClose = () => {
+  const requestClose = async () => {
     const dirty = initialFormRef.current !== null && initialFormRef.current !== formSnapshot
-    if (dirty && !confirm('Discard your unsaved changes to this task?')) return
+    if (dirty && !(await askConfirm('Discard your unsaved changes to this task?', { title: 'Discard changes?', confirmLabel: 'Discard', destructive: true }))) return
     onClose()
   }
 
@@ -189,7 +190,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
   }
 
   const handleDelete = async () => {
-    if (!task || !confirm(`Delete "${task.title}"? It moves to the Trash, where you can restore it for 30 days.`)) return
+    if (!task || !(await askConfirm(`Delete "${task.title}"? It moves to the Trash, where you can restore it for 30 days.`, { title: 'Move to Trash?', confirmLabel: 'Move to Trash', destructive: true }))) return
     try {
       await deleteTask(task.id)
       toast.success('Task deleted')
@@ -271,7 +272,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
                 </p>
               ) : (
                 <Select value={productAreaId || 'none'} onValueChange={v => setProductAreaId(v === 'none' ? '' : v)}>
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select area" />
                   </SelectTrigger>
                   <SelectContent position="popper">
@@ -371,11 +372,11 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
           />
 
           {/* Status, Priority, Start and Due on one row */}
-          <div className="grid grid-cols-4 gap-3">
-            <div className={fieldClass}>
+          <div className="grid grid-cols-4 gap-4">
+            <div className={cn(fieldClass, 'min-w-0')}>
               <Label>Status</Label>
               <Select value={status} onValueChange={v => setStatus(v as TaskStatus)}>
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent position="popper">
@@ -386,10 +387,10 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
               </Select>
             </div>
 
-            <div className={fieldClass}>
+            <div className={cn(fieldClass, 'min-w-0')}>
               <Label>Priority</Label>
               <Select value={priorityId || 'none'} onValueChange={v => setPriorityId(v === 'none' ? '' : v)}>
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
                 <SelectContent position="popper">
@@ -401,13 +402,13 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
               </Select>
             </div>
 
-            <div className={fieldClass}>
+            <div className={cn(fieldClass, 'min-w-0')}>
               <Label>Start Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal h-9">
+                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal h-9 px-3">
                     <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                    {startDate ? startDate : <span className="text-muted-foreground">Pick a date</span>}
+                    {startDate}
                     {startDate && (
                       <span
                         role="button"
@@ -435,13 +436,13 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
                 </PopoverContent>
               </Popover>
             </div>
-            <div className={fieldClass}>
+            <div className={cn(fieldClass, 'min-w-0')}>
               <Label>Due Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal h-9">
+                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal h-9 px-3">
                     <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                    {dueDate ? dueDate : <span className="text-muted-foreground">Pick a date</span>}
+                    {dueDate}
                     {dueDate && (
                       <span
                         role="button"
@@ -472,7 +473,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
           </div>
 
           {/* Tags + Recurring */}
-          <div className="flex items-start gap-4">
+          <div className="flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <TagInput
                 id="task-tags"
@@ -482,7 +483,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
               />
             </div>
             <div
-              className="flex items-center gap-2.5 h-9 mt-[22px] shrink-0"
+              className="flex items-center gap-2 h-9 mt-[22px] shrink-0"
               title="When completed, prompts for the next due date"
             >
               <Checkbox
@@ -490,8 +491,8 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
                 checked={isRecurring}
                 onCheckedChange={v => setIsRecurring(!!v)}
               />
-              <Label htmlFor="task-recurring" className="cursor-pointer font-normal">
-                Recurring task
+              <Label htmlFor="task-recurring" className="cursor-pointer font-normal leading-tight">
+                Recurring<br />task
               </Label>
             </div>
           </div>

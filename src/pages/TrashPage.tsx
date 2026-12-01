@@ -12,6 +12,7 @@ import {
   TRASH_DAYS, TRASH_CHANGED_EVENT, type TrashItem, type TrashItemType,
 } from '@/db/trash'
 import { Button } from '@/components/ui/button'
+import { askConfirm } from '@/lib/confirm'
 
 const TYPE_INFO: Record<TrashItemType, { label: string; icon: typeof Trash2 }> = {
   project: { label: 'Project', icon: ENTITY_ICONS.project },
@@ -59,7 +60,7 @@ export default function TrashPage() {
   }
 
   const deleteForever = async (item: TrashItem) => {
-    if (!confirm(`Permanently delete "${item.title}"? This cannot be undone.`)) return
+    if (!(await askConfirm(`Permanently delete "${item.title}"? This cannot be undone.`, { title: 'Delete permanently?', confirmLabel: 'Delete permanently', destructive: true }))) return
     setBusyId(item.id)
     try {
       await deleteFromTrash(item.id)
@@ -72,7 +73,7 @@ export default function TrashPage() {
 
   const empty = async () => {
     if (!items?.length) return
-    if (!confirm(`Permanently delete all ${items.length} item${items.length === 1 ? '' : 's'} in the trash? This cannot be undone.`)) return
+    if (!(await askConfirm(`Permanently delete all ${items.length} item${items.length === 1 ? '' : 's'} in the trash? This cannot be undone.`, { title: 'Empty Trash?', confirmLabel: 'Empty Trash', destructive: true }))) return
     setBusyId('all')
     try {
       await emptyTrash()

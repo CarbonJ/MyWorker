@@ -17,6 +17,7 @@ import {
 } from '@/db/notebook'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import type { NotebookPage } from '@/types'
+import { askConfirm } from '@/lib/confirm'
 
 function relativeTime(dateStr: string): string {
   const d = new Date(dateStr.replace(' ', 'T').replace(/([^Z])$/, '$1Z'))
@@ -199,7 +200,7 @@ export default function NotebookPage() {
 
   const handleDelete = async (page: NotebookPage, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!confirm(`Delete "${page.title || 'Untitled'}"? It moves to the Trash, where you can restore it for 30 days.`)) return
+    if (!(await askConfirm(`Delete "${page.title || 'Untitled'}"? It moves to the Trash, where you can restore it for 30 days.`, { title: 'Move to Trash?', confirmLabel: 'Move to Trash', destructive: true }))) return
     // Drop an unsaved edit to the page being deleted; flush any other page's edit first
     if (pendingSave.current?.pageId === page.id) {
       if (saveTimer.current) clearTimeout(saveTimer.current)

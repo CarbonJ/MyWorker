@@ -25,6 +25,7 @@ import { rebuildAllLinks } from '@/db/notebook'
 import { importLegacyJournal } from '@/db/journal'
 import { purgeExpiredTrash } from '@/db/trash'
 import { withTimeout, StepTimeoutError, DEFAULT_TIMEOUT_MS } from '@/lib/withTimeout'
+import { askConfirm } from '@/lib/confirm'
 
 type DbStatus = 'loading' | 'needs-folder' | 'needs-permission' | 'folder-conflict' | 'ready' | 'error' | 'unsupported'
 
@@ -287,10 +288,11 @@ export function DbProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const rebuildFromFolder = useCallback(async () => {
-    if (!confirm(
+    if (!await askConfirm(
       "Delete this browser's copy of your data and load it again from the data file in your storage folder?\n\n" +
       'Only do this if the database will not open. Changes made in this browser since its last successful save to the folder will be lost. ' +
       'The data file itself is not touched — after reloading you choose the storage folder and confirm loading its file.',
+      { title: 'Rebuild from the folder file?', confirmLabel: 'Delete and reload', destructive: true },
     )) return
     await withTimeout(deleteWorkingCopy(), DEFAULT_TIMEOUT_MS, 'Deleting the working copy').catch(err =>
       console.warn('[MyWorker] working copy delete is pending until reload', err))

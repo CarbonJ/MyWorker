@@ -21,6 +21,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ColorPicker } from '@/components/settings/ColorPicker'
 import { OptionList } from '@/components/settings/OptionList'
+import { askConfirm } from '@/lib/confirm'
 
 // ── Settings Page ─────────────────────────────────────────────────────────────
 
@@ -88,7 +89,7 @@ export default function Settings() {
 
   const deleteUnusedAssets = async () => {
     if (!unusedAssets?.length) return
-    if (!confirm(`Delete ${unusedAssets.length} unused image file(s) from the ${getAssetsFolderName()} folder? OneDrive's recycle bin keeps deleted files for a while.`)) return
+    if (!(await askConfirm(`Delete ${unusedAssets.length} unused image file(s) from the ${getAssetsFolderName()} folder? OneDrive's recycle bin keeps deleted files for a while.`, { title: 'Delete?', confirmLabel: 'Delete', destructive: true }))) return
     setScanningAssets(true)
     try {
       // Re-scan right before deleting so a reference added since the last scan is respected
@@ -241,7 +242,7 @@ export default function Settings() {
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (!confirm('This will replace ALL existing data. Are you sure?')) {
+    if (!(await askConfirm('This will replace ALL existing data. Are you sure?', { title: 'Replace all data?', confirmLabel: 'Replace', destructive: true }))) {
       e.target.value = ''
       return
     }

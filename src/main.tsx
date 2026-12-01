@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { ConfirmHost } from '@/components/ConfirmHost'
 import { startMarkdownMirror } from '@/db/markdownMirror'
 
 // The daily markdown copy follows the first folder save each day
@@ -46,5 +47,6 @@ if ('serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <ConfirmHost />
   </StrictMode>,
 )

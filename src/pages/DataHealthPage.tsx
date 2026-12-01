@@ -23,6 +23,7 @@ import { isHashtagName } from '@/lib/tags'
 import { ENTITY_ICONS, SCREEN_ICONS } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { askConfirm } from '@/lib/confirm'
 
 interface Report {
   brokenLinks: BrokenLink[]
@@ -297,8 +298,8 @@ export default function DataHealthPage() {
                 <span className="text-[10px] uppercase tracking-wide text-muted-foreground w-12 shrink-0">{OPTION_LABEL[o.type]}</span>
                 <span className="text-sm truncate">{o.label}</span>
                 <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs shrink-0 text-destructive hover:text-destructive" disabled={busy}
-                  onClick={() => {
-                    if (!confirm(`Delete the unused ${OPTION_LABEL[o.type].toLowerCase()} “${o.label}”?`)) return
+                  onClick={async () => {
+                    if (!(await askConfirm(`Delete the unused ${OPTION_LABEL[o.type].toLowerCase()} “${o.label}”?`, { title: 'Delete?', confirmLabel: 'Delete', destructive: true }))) return
                     fix(() => deleteDropdownOption(o.id), `Deleted “${o.label}”`)
                   }}>
                   Delete
