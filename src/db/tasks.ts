@@ -22,6 +22,8 @@ function rowToTask(row: Record<string, unknown>): Task {
     completedAt: (row.completed_at as string | null) ?? null,
     preArchiveStatus: (row.pre_archive_status as TaskStatus | null) ?? null,
     isRecurring: !!(row.is_recurring as number),
+    waitingOn: (row.waiting_on as string | null) ?? '',
+    followUpDate: (row.follow_up_date as string | null) ?? null,
   }
 }
 
@@ -78,6 +80,18 @@ export interface CreateTaskInput {
   startDate?: string | null
   dueDate?: string | null
   isRecurring?: boolean
+  waitingOn?: string
+  followUpDate?: string | null
+}
+
+/** Open tasks waiting on this person (any case), soonest follow-up first, undated last. */
+export async function getTasksWaitingOn(name: string): Promise<Task[]> {
+  const rows = await query(
+    `SELECT * FROM tasks WHERE status != 'done' AND waiting_on = ? COLLATE NOCASE
+     ORDER BY follow_up_date IS NULL, follow_up_date, title`,
+    [name.trim()],
+  )
+  return rows.map(rowToTask)
 }
 
 export async function getAllTasks(): Promise<Task[]> {
@@ -94,8 +108,9 @@ export async function getAllTasks(): Promise<Task[]> {
 export async function createTask(input: CreateTaskInput): Promise<number> {
   return await insert(
     `INSERT INTO tasks
-      (project_id, product_area_id, title, description, notes, status, priority_id, tags, start_date, due_date, is_recurring)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (project_id, product_area_id, title, description, notes, status, priority_id, tags, start_date, due_date, is_recurring,
+       waiting_on, follow_up_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.projectId ?? null,
       // Only persist direct area when there is no project; otherwise it is inherited from the project
@@ -109,6 +124,8 @@ export async function createTask(input: CreateTaskInput): Promise<number> {
       input.startDate ?? null,
       input.dueDate ?? null,
       input.isRecurring ? 1 : 0,
+      (input.waitingOn ?? '').trim(),
+      input.followUpDate ?? null,
     ],
   )
 }
@@ -139,7 +156,9 @@ export async function updateTask(input: UpdateTaskInput): Promise<void> {
       tags            = ?,
       start_date      = ?,
       due_date        = ?,
-      is_recurring    = ?
+      is_recurring    = ?,
+      waiting_on      = ?,
+      follow_up_date  = ?
      WHERE id = ?`,
     [
       newProjectId,
@@ -153,6 +172,8 @@ export async function updateTask(input: UpdateTaskInput): Promise<void> {
       input.startDate !== undefined ? input.startDate : current.startDate,
       input.dueDate !== undefined ? input.dueDate : current.dueDate,
       input.isRecurring !== undefined ? (input.isRecurring ? 1 : 0) : (current.isRecurring ? 1 : 0),
+      (input.waitingOn !== undefined ? input.waitingOn : current.waitingOn).trim(),
+      input.followUpDate !== undefined ? input.followUpDate : current.followUpDate,
       input.id,
     ],
   )

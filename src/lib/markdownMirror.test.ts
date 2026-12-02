@@ -22,7 +22,7 @@ const data = {
     { id: 1, project_id: 10, title: 'Send questionnaire', status: 'open', due_date: '2026-11-28', is_recurring: 1, tags: '', description: '', notes: 'line one\nline two' },
     { id: 2, project_id: 10, title: 'Kick-off', status: 'done', completed_at: '2026-11-20 15:00:00', tags: '', description: '', notes: '' },
     { id: 3, project_id: null, product_area_id: 2, title: 'Renew contract', status: 'in_progress', tags: '', description: '', notes: '' },
-    { id: 4, project_id: null, product_area_id: null, title: 'Call bank', status: 'open', tags: '', description: '', notes: '' },
+    { id: 4, project_id: null, product_area_id: null, title: 'Call bank', status: 'open', tags: '', description: '', notes: '', waiting_on: 'Jane Smith', follow_up_date: '2026-12-03' },
   ],
   workLogEntries: [
     { id: 1, project_id: 10, note: 'Older note', created_at: '2026-11-02 09:00:00' },
@@ -80,7 +80,7 @@ describe('markdown mirror', () => {
   it('puts project-less tasks under their area or the Inbox', () => {
     expect(files.get('Areas/Vendors.md')).toContain('- [[Vendor Risk Review]]')
     expect(files.get('Areas/Vendors.md')).toContain('- [/] Renew contract')
-    expect(files.get('Inbox.md')).toContain('- [ ] Call bank')
+    expect(files.get('Inbox.md')).toContain('- [ ] Call bank ⏳ waiting on [[Jane Smith]] (follow up 2026-12-03)')
   })
 
   it('writes contacts with the projects they are a stakeholder on', () => {

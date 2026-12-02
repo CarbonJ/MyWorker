@@ -13,7 +13,7 @@ const project = (over: Partial<Project> = {}): Project => ({
 const task = (over: Partial<Task> = {}): Task => ({
   id: 1, projectId: 1, productAreaId: null, title: 'T', description: '', notes: '', status: 'open', priorityId: null,
   tags: [], startDate: null, dueDate: null, createdAt: 'x', updatedAt: 'x', completedAt: null, preArchiveStatus: null,
-  isRecurring: false, ...over,
+  isRecurring: false, waitingOn: '', followUpDate: null, ...over,
 })
 const log = (createdAt: string, projectId = 1): WorkLogEntry => ({ id: 1, projectId, note: 'n', createdAt, isSystem: false })
 
@@ -83,5 +83,19 @@ describe('snooze', () => {
 
   it('still records why it would need attention, for when it wakes', () => {
     expect(rows(project({ snoozedUntil: ON_HOLD })).reasons.map(r => r.kind)).toEqual(['stale', 'no_open_tasks'])
+  })
+})
+
+describe('waiting on', () => {
+  const logs = [log('2026-11-30 09:00:00')]
+
+  it('flags a project when a follow-up has come due', () => {
+    const waiting = task({ waitingOn: 'Jane', followUpDate: TODAY })
+    expect(attentionReasons(project(), indexActivity([waiting], logs), TODAY, NOW).map(reasonLabel)).toEqual(['1 follow-up due'])
+  })
+
+  it('ignores follow-ups still to come, and done tasks', () => {
+    expect(kinds(project(), [task({ waitingOn: 'Jane', followUpDate: '2026-12-05' })], logs)).toEqual([])
+    expect(kinds(project(), [task(), task({ id: 2, status: 'done', waitingOn: 'Jane', followUpDate: '2026-11-20' })], logs)).toEqual([])
   })
 })

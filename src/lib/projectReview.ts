@@ -9,6 +9,7 @@
 
 import type { Project, RagStatus, Task, WorkLogEntry } from '@/types'
 import { fmtDate } from '@/lib/utils'
+import { isFollowUpDue } from '@/lib/waiting'
 
 /** No work log entry for this many days counts as quiet. */
 export const STALE_DAYS = 14
@@ -30,13 +31,14 @@ export function loadReviewCycleDays(): number {
 export type AttentionReason =
   | { kind: 'overdue'; date: string }
   | { kind: 'overdue_tasks'; count: number }
+  | { kind: 'follow_up'; count: number }
   | { kind: 'stale'; days: number | null }
   | { kind: 'no_open_tasks' }
   | { kind: 'due_soon'; date: string; days: number }
 
 // Highest first: how much each reason pushes a project up the list
 const WEIGHT: Record<AttentionReason['kind'], number> = {
-  overdue: 50, overdue_tasks: 40, stale: 30, no_open_tasks: 20, due_soon: 15,
+  overdue: 50, overdue_tasks: 40, follow_up: 35, stale: 30, no_open_tasks: 20, due_soon: 15,
 }
 const RAG_WEIGHT: Record<RagStatus, number> = { Red: 5, Amber: 2, Green: 0 }
 
@@ -88,6 +90,9 @@ export function attentionReasons(p: Project, activity: ProjectActivity, today: s
   const overdueTasks = open.filter(t => t.dueDate && t.dueDate < today).length
   if (overdueTasks > 0) reasons.push({ kind: 'overdue_tasks', count: overdueTasks })
 
+  const followUps = open.filter(t => isFollowUpDue(t, today)).length
+  if (followUps > 0) reasons.push({ kind: 'follow_up', count: followUps })
+
   const last = activity.lastLog.get(p.id)
   if (last) {
     const days = daysSince(last.createdAt, now)
@@ -114,6 +119,7 @@ export function reasonLabel(r: AttentionReason): string {
   switch (r.kind) {
     case 'overdue':       return `Overdue since ${fmtDate(r.date)}`
     case 'overdue_tasks': return `${r.count} overdue task${r.count === 1 ? '' : 's'}`
+    case 'follow_up':     return `${r.count} follow-up${r.count === 1 ? '' : 's'} due`
     case 'stale':         return r.days === null ? 'No updates yet' : `No update in ${r.days}d`
     case 'no_open_tasks': return 'No next task'
     case 'due_soon':      return r.days === 0 ? 'Due today' : `Due in ${r.days}d`

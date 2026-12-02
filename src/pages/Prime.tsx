@@ -26,6 +26,7 @@ import { RecurringCompleteDialog } from '@/components/RecurringCompleteDialog'
 import { ProjectModal } from '@/components/ProjectModal'
 import { CalendarIcon, RotateCcw, RefreshCw } from 'lucide-react'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { WaitingChip } from '@/components/WaitingChip'
 
 interface PageData {
   projects: Project[]
@@ -1260,6 +1261,7 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
                     />
                   )}
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate min-w-0" title={t.title}>{t.title}</span>
+                  <WaitingChip task={t} className="shrink min-w-0" />
                 </div>
                 {t.notes && (
                   <p className="text-xs text-muted-foreground truncate leading-tight pl-5" title={t.notes}>{t.notes.split('\n')[0]}</p>
@@ -1422,8 +1424,9 @@ function GeneralTaskRow({ t, ctx }: { t: Task; ctx: GeneralTaskRowCtx }) {
         </button>
 
         {/* Title */}
-        <span className={`flex-1 text-sm leading-snug line-clamp-2 ${t.status === 'done' ? 'line-through text-muted-foreground' : ''}`}>
-          {t.title}
+        <span className={`flex-1 min-w-0 text-sm leading-snug ${t.status === 'done' ? 'line-through text-muted-foreground' : ''}`}>
+          <span className="line-clamp-2">{t.title}</span>
+          <WaitingChip task={t} className="mt-0.5" />
         </span>
 
         {/* Priority popover */}

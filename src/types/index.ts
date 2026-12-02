@@ -75,6 +75,10 @@ export interface Task {
   completedAt: string | null
   preArchiveStatus: TaskStatus | null
   isRecurring: boolean
+  /** Waiting on someone else (a contact name); '' when not waiting. */
+  waitingOn: string
+  /** When to chase it up (local YYYY-MM-DD); only meaningful while waiting. */
+  followUpDate: string | null
 }
 
 export interface DropdownOption {

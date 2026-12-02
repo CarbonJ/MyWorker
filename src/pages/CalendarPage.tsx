@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hourglass, RefreshCw } from 'lucide-react'
 import { ENTITY_ICONS, SCREEN_ICONS } from '@/lib/icons'
 import { toast } from 'sonner'
 import { getAllTasks, updateTask } from '@/db/tasks'
@@ -20,6 +20,7 @@ import type { Task, Project } from '@/types'
 import { Button } from '@/components/ui/button'
 import { TaskModal } from '@/components/TaskModal'
 import { localToday, loadUpcomingBusinessDays } from '@/lib/utils'
+import { isWaiting } from '@/lib/waiting'
 import {
   addDays, addMonths, weekDays, weeksBetweenMonths, parseLocalDate, displayDate,
   computeBaseline, rateDay, levelRanges, loadNormalLoadSetting, type LoadLevel,
@@ -28,9 +29,14 @@ import {
 type View = 'week' | 'month'
 const VIEW_KEY = 'myworker:calendar-view'
 
+// Within a day: projects, then tasks, then follow-ups
+const KIND_ORDER = { project: 0, task: 1, followup: 2 } as const
+
 type DueItem =
   | { kind: 'task'; date: string; task: Task; projectName: string | null }
   | { kind: 'project'; date: string; project: Project }
+  // A task waiting on someone, shown on its follow-up date (dragging moves the follow-up)
+  | { kind: 'followup'; date: string; task: Task; projectName: string | null }
 
 // Cell shading and badge colour per load level — blue (room to spare) to deep red
 const LEVEL_STYLE: Record<LoadLevel, { cell: string; badge: string; swatch: string; label: string }> = {
@@ -137,6 +143,11 @@ export default function CalendarPage() {
       // Tasks of archived projects aren't shown anywhere else either
       if (t.projectId !== null && !names.has(t.projectId)) continue
       add({ kind: 'task', date: t.dueDate, task: t, projectName: t.projectId ? names.get(t.projectId) ?? null : null })
+    }
+    for (const t of tasks) {
+      if (!isWaiting(t) || !t.followUpDate) continue
+      if (t.projectId !== null && !names.has(t.projectId)) continue
+      add({ kind: 'followup', date: t.followUpDate, task: t, projectName: t.projectId ? names.get(t.projectId) ?? null : null })
     }
     for (const p of projects) if (p.dueDate) add({ kind: 'project', date: p.dueDate, project: p })
     return map
@@ -261,11 +272,15 @@ export default function CalendarPage() {
     else setEditingTask(item.task)
   }
 
-  // Give an item a new due date; Undo puts the old one back
+  // Give an item a new due date (or a follow-up a new follow-up date); Undo puts the old one back
   const setDueDate = async (item: DueItem, dueDate: string, undoable = true) => {
-    const label = item.kind === 'task' ? item.task.title : item.project.workItem
+    const label = item.kind === 'project' ? item.project.workItem : item.task.title
     try {
-      if (item.kind === 'task') {
+      if (item.kind === 'followup') {
+        setTasks(ts => ts.map(t => (t.id === item.task.id ? { ...t, followUpDate: dueDate } : t)))
+        await updateTask({ id: item.task.id, followUpDate: dueDate })
+        window.dispatchEvent(new Event('myworker:task-saved'))
+      } else if (item.kind === 'task') {
         setTasks(ts => ts.map(t => (t.id === item.task.id ? { ...t, dueDate } : t)))
         await updateTask({ id: item.task.id, dueDate })
         window.dispatchEvent(new Event('myworker:task-saved'))
@@ -274,7 +289,7 @@ export default function CalendarPage() {
         await updateProject({ id: item.project.id, dueDate })
       }
       if (undoable) {
-        toast.success(`“${label}” now due ${parseLocalDate(dueDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`, {
+        toast.success(`“${label}” ${item.kind === 'followup' ? 'follow-up now' : 'now due'} ${parseLocalDate(dueDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`, {
           action: { label: 'Undo', onClick: () => { setDueDate(item, item.date, false) } },
         })
       }
@@ -310,7 +325,7 @@ export default function CalendarPage() {
     onDragStart: (e: React.DragEvent) => {
       dragItem.current = item
       e.dataTransfer.effectAllowed = 'move'
-      e.dataTransfer.setData('text/plain', item.kind === 'task' ? item.task.title : item.project.workItem)
+      e.dataTransfer.setData('text/plain', item.kind === 'project' ? item.project.workItem : item.task.title)
     },
     onDragEnd: () => { dragItem.current = null; setDropDay(null) },
   })
@@ -330,6 +345,18 @@ export default function CalendarPage() {
           <ENTITY_ICONS.project className="h-3 w-3 shrink-0" />
           {weekendTag}
           <span className="truncate">{item.project.workItem}</span>
+        </button>
+      )
+    }
+    if (item.kind === 'followup') {
+      const t = item.task
+      return (
+        <button key={`f-${t.id}`} type="button" onClick={() => openItem(item)} {...dragSource(item)}
+          title={`Follow up with ${t.waitingOn}: ${t.title}${item.projectName ? ` — ${item.projectName}` : ''} — drag to another day to change the follow-up date`}
+          className={`${base} flex items-center gap-1 border border-dashed border-violet-500/50 hover:bg-accent ${overdue ? 'text-red-700 dark:text-red-400' : 'text-violet-800 dark:text-violet-300'}`}>
+          <Hourglass className="h-3 w-3 shrink-0" />
+          {weekendTag}
+          <span className="truncate">{t.waitingOn}: {t.title}</span>
         </button>
       )
     }
@@ -360,7 +387,7 @@ export default function CalendarPage() {
   const dayCell = (day: string, month?: { outside: boolean; startsMonth: boolean; expanded: boolean; toggle: () => void }) => {
     const items = (itemsByDate.get(day) ?? [])
       .slice()
-      .sort((a, b) => (a.kind === 'project' ? 0 : 1) - (b.kind === 'project' ? 0 : 1))
+      .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
     const level = rateDay(day, items.length, today, businessDays, baseline)
     const d = parseLocalDate(day)
     const limit = !month || month.expanded ? items.length : items.length > fitsAll ? fitsWithMore : fitsAll

@@ -3,7 +3,7 @@ import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { toast } from 'sonner'
 import { createTask, updateTask, deleteTask, logTaskStatusChange } from '@/db/tasks'
 import { RecurringCompleteDialog } from '@/components/RecurringCompleteDialog'
-import { getAllProjects, getAllTagNames } from '@/db/projects'
+import { getAllProjects, getAllStakeholderNames, getAllTagNames } from '@/db/projects'
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import type { Task, TaskStatus, DropdownOption, Project } from '@/types'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
@@ -20,6 +20,7 @@ import { cn, fmtDate, localToday, nextDayShortcut, toLocalDateString } from '@/l
 import { Checkbox } from '@/components/ui/checkbox'
 import { TagInput } from '@/components/TagInput'
 import { askConfirm } from '@/lib/confirm'
+import { DatePickerButton } from '@/components/DatePickerButton'
 
 interface Props {
   projectId?: number | null            // initial project; undefined = no default
@@ -46,6 +47,9 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
   const [isRecurring, setIsRecurring] = useState(false)
   const [saving,      setSaving]      = useState(false)
   const [knownTags,   setKnownTags]   = useState<string[]>([])
+  const [waitingOn,   setWaitingOn]   = useState('')
+  const [followUp,    setFollowUp]    = useState('')
+  const [peopleNames, setPeopleNames] = useState<string[]>([])
 
   // Project combobox state
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
@@ -65,6 +69,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
     getDropdownOptions('priority').then(data => startTransition(() => setPriorities(data)))
     getDropdownOptions('product_area').then(data => startTransition(() => setProductAreas(data)))
     getAllTagNames().then(data => startTransition(() => setKnownTags(data)))
+    getAllStakeholderNames().then(data => startTransition(() => setPeopleNames(data)))
     if (!propProjects) {
       getAllProjects().then(data => startTransition(() => setProjects(data)))
     }
@@ -90,6 +95,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
       startDate: task.startDate ?? '', dueDate: task.dueDate ?? '',
       isRecurring: task.isRecurring,
       selectedProjectId: task.projectId,
+      waitingOn: task.waitingOn, followUp: task.followUpDate ?? '',
     } : {
       title: '', description: '', notes: '',
       status: 'open' as TaskStatus,
@@ -99,6 +105,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
       startDate: '', dueDate: '',
       isRecurring: false,
       selectedProjectId: initialProjectId ?? null,
+      waitingOn: '', followUp: '',
     }
     setTitle(init.title); setDescription(init.description); setNotes(init.notes)
     setStatus(init.status); setPriorityId(init.priorityId)
@@ -107,16 +114,17 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
     setStartDate(init.startDate); setDueDate(init.dueDate)
     setIsRecurring(init.isRecurring)
     setSelectedProjectId(init.selectedProjectId)
+    setWaitingOn(init.waitingOn); setFollowUp(init.followUp)
     setProjectSearch('')
     setProjectOpen(false)
     initialFormRef.current = JSON.stringify([
       init.title, init.description, init.notes, init.status, init.priorityId, init.productAreaId,
-      init.tags, init.startDate, init.dueDate, init.isRecurring, init.selectedProjectId,
+      init.tags, init.startDate, init.dueDate, init.isRecurring, init.selectedProjectId, init.waitingOn, init.followUp,
     ])
   }, [task, open, initialProjectId, initialProductAreaId])
 
   const formSnapshot = JSON.stringify([
-    title, description, notes, status, priorityId, productAreaId, tags, startDate, dueDate, isRecurring, selectedProjectId,
+    title, description, notes, status, priorityId, productAreaId, tags, startDate, dueDate, isRecurring, selectedProjectId, waitingOn, followUp,
   ])
 
   /** Close without saving — asks first if there are unsaved changes. */
@@ -161,6 +169,9 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
         startDate: startDate || null,
         dueDate: dueDate || null,
         isRecurring,
+        // A follow-up date only means something while waiting
+        waitingOn: waitingOn.trim(),
+        followUpDate: waitingOn.trim() ? followUp || null : null,
       }
       if (isEdit && task) {
         if (status === 'done' && task.status !== 'done' && isRecurring) {
@@ -495,6 +506,27 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
                 Recurring<br />task
               </Label>
             </div>
+          </div>
+
+          {/* Waiting on someone else, and when to chase it */}
+          <div className="grid grid-cols-4 gap-4 items-end">
+            <div className="col-span-2 space-y-1.5 min-w-0">
+              <Label htmlFor="task-waiting">Waiting on</Label>
+              <Input id="task-waiting" list="task-waiting-people" value={waitingOn}
+                onChange={e => setWaitingOn(e.target.value)} placeholder="Nobody — or who you're waiting for" />
+              <datalist id="task-waiting-people">
+                {peopleNames.map(n => <option key={n} value={n} />)}
+              </datalist>
+            </div>
+            <div className="space-y-1.5 min-w-0">
+              <Label htmlFor="task-follow-up" className={waitingOn.trim() ? '' : 'text-muted-foreground'}>Follow up</Label>
+              {waitingOn.trim()
+                ? <DatePickerButton id="task-follow-up" value={followUp} onChange={setFollowUp} placeholder="No date" className="h-9" />
+                : <div className="h-9 rounded-md border border-dashed border-input" title="Set who you're waiting on first" />}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-snug pb-1">
+              {waitingOn.trim() ? 'Follow-ups show on the Calendar and Dashboard.' : ''}
+            </p>
           </div>
         </div>
 

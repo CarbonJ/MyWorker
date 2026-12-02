@@ -136,6 +136,10 @@ function taskLine(t: Row, depth: number, assetsFolder: string): string {
   const box = status === 'done' ? '[x]' : status === 'in_progress' ? '[/]' : '[ ]'
   const bits = [`- ${box} ${str(t.title).trim() || 'Untitled task'}`]
   if (t.is_recurring) bits.push('🔁 recurring')
+  // Waiting on someone: as a link, so the contact's page lists it in Obsidian/Logseq
+  if (status !== 'done' && str(t.waiting_on).trim()) {
+    bits.push(`⏳ waiting on [[${str(t.waiting_on).trim()}]]${t.follow_up_date ? ` (follow up ${str(t.follow_up_date)})` : ''}`)
+  }
   if (t.start_date) bits.push(`🛫 ${str(t.start_date)}`)
   if (t.due_date) bits.push(`📅 ${str(t.due_date)}`)
   if (status === 'done' && t.completed_at) bits.push(`✅ ${localStamp(str(t.completed_at)).slice(0, 10)}`)
@@ -293,7 +297,7 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
     `- Images live in ../${assetsFolder}/`,
     '',
     'Fields are in the front matter at the top of each file. Tasks use the Obsidian Tasks style:',
-    '[ ] open, [/] in progress, [x] done, 🛫 start date, 📅 due date, ✅ completed.',
+    '[ ] open, [/] in progress, [x] done, 🛫 start date, 📅 due date, ✅ completed, ⏳ waiting on someone.',
     '',
   ].join('\n'))
 

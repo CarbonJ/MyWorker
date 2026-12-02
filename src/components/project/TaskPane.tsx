@@ -17,6 +17,7 @@ import { pillClass, dotClass } from '@/lib/colors'
 import { fmtDate, dueDateTextClass, localToday, nextDayShortcut, toLocalDateString, utcTimestampToLocalDate } from '@/lib/utils'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { RecurringCompleteDialog } from '@/components/RecurringCompleteDialog'
+import { WaitingChip } from '@/components/WaitingChip'
 
 
 export type TaskSortField = 'status' | 'priority' | 'dueDate'
@@ -253,6 +254,7 @@ export function TaskPane({
                 <p className={`text-sm font-medium leading-tight truncate ${isDone ? 'line-through' : ''}`} title={task.title}>
                   {task.title}
                 </p>
+                <WaitingChip task={task} className="mt-0.5" />
                 {task.notes && (
                   <p className="text-xs text-muted-foreground truncate leading-tight mt-0.5" title={task.notes}>{task.notes}</p>
                 )}

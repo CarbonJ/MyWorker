@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CalendarIcon, CheckCircle2, Circle, CircleDot, ExternalLink, Plus, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, CircleDot, ExternalLink, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DropdownOption, Project, RagStatus, Task, WorkLogEntry } from '@/types'
 import { getProjectById, markProjectReviewed, setProjectSnooze, updateProject } from '@/db/projects'
@@ -18,12 +18,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { TaskModal } from '@/components/TaskModal'
-import { Calendar } from '@/components/ui/calendar'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { DatePickerButton } from '@/components/DatePickerButton'
 import { RagPicker, SnoozeMenu } from './InlineEdits'
 import { attentionReasons, daysSince, indexActivity, reasonLabel, reasonTone, snoozeLabel } from '@/lib/projectReview'
 import { pillClass, dotOnPillClass } from '@/lib/colors'
-import { cn, dueDateTextClass, fmtDate, localToday, nextDayShortcut, toLocalDateString } from '@/lib/utils'
+import { cn, dueDateTextClass, fmtDate, localToday } from '@/lib/utils'
+import { WaitingChip } from '@/components/WaitingChip'
 
 interface Card {
   project: Project
@@ -130,7 +130,6 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
   const [logDraft, setLogDraft] = useState('')
   const [taskDraft, setTaskDraft] = useState('')
   const [taskDue, setTaskDue] = useState('')
-  const [dueOpen, setDueOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [busy, setBusy] = useState(false)
   const [now] = useState(Date.now)
@@ -312,7 +311,10 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
                           {t.status === 'in_progress'
                             ? <CircleDot className="h-3.5 w-3.5 mt-0.5 shrink-0 text-blue-600 dark:text-blue-400" />
                             : <Circle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-muted-foreground" />}
-                          <span className="flex-1 min-w-0">{t.title}</span>
+                          <span className="flex-1 min-w-0">
+                            {t.title}
+                            <WaitingChip task={t} className="ml-1.5 align-middle" />
+                          </span>
                           {t.dueDate && <span className={cn('text-xs shrink-0', dueDateTextClass(t.dueDate))}>{fmtDate(t.dueDate)}</span>}
                         </button>
                       </li>
@@ -324,32 +326,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
                   onKeyDown={e => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); addTask() } }} />
                 <div className="flex gap-2">
                   {/* The app's picker, not a native date field: Edge shows today in an empty one, which looks set but isn't */}
-                  <Popover open={dueOpen} onOpenChange={setDueOpen}>
-                    <PopoverTrigger asChild>
-                      <Button type="button" variant="outline" size="sm" className="h-8 flex-1 justify-start font-normal text-xs px-2.5">
-                        <CalendarIcon className="h-3.5 w-3.5 shrink-0 opacity-50" />
-                        {taskDue ? fmtDate(taskDue) : <span className="text-muted-foreground">No due date</span>}
-                        {taskDue && (
-                          <span role="button" aria-label="Clear due date" className="ml-auto text-muted-foreground hover:text-foreground"
-                            onClick={e => { e.stopPropagation(); setTaskDue('') }}>
-                            <X className="h-3.5 w-3.5" />
-                          </span>
-                        )}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={taskDue ? new Date(taskDue + 'T12:00:00') : undefined}
-                        onSelect={d => { setTaskDue(d ? toLocalDateString(d) : ''); setDueOpen(false) }}
-                        initialFocus
-                      />
-                      <div className="border-t px-3 py-2 flex gap-2">
-                        <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => { setTaskDue(localToday()); setDueOpen(false) }}>Today</button>
-                        <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => { setTaskDue(nextDayShortcut().date); setDueOpen(false) }}>{nextDayShortcut().label}</button>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                  <DatePickerButton value={taskDue} onChange={setTaskDue} placeholder="No due date" className="h-8 flex-1 text-xs px-2.5" />
                   <Button size="sm" variant="outline" className="h-8" disabled={!taskDraft.trim()} onClick={addTask}>
                     <Plus className="h-3.5 w-3.5" /> Add task
                   </Button>

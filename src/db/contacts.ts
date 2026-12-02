@@ -82,6 +82,7 @@ export async function updateContact(input: UpdateContactInput): Promise<void> {
   const newName = (input.name ?? current.name).trim()
   if (newName !== current.name) {
     await renameStakeholder(current.name, newName)
+    await run(`UPDATE tasks SET waiting_on = ? WHERE waiting_on = ? COLLATE NOCASE`, [newName, current.name])
     await renameWikiLinks(current.name, newName)
     notifyLinksChanged()
   }

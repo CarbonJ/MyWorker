@@ -778,6 +778,24 @@ const migrations: Migration[] = [
       ALTER TABLE dropdown_options ADD COLUMN is_hold INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 33,
+    up: `
+      -- Waiting on someone else: who (a contact name, '' when not waiting) and when to
+      -- follow up (local YYYY-MM-DD). Both are edits, so the updated_at trigger is
+      -- recreated with them in its column list.
+      ALTER TABLE tasks ADD COLUMN waiting_on TEXT NOT NULL DEFAULT '';
+      ALTER TABLE tasks ADD COLUMN follow_up_date TEXT;
+      DROP TRIGGER IF EXISTS tasks_updated_at;
+      CREATE TRIGGER tasks_updated_at
+      AFTER UPDATE OF project_id, product_area_id, title, description, notes, status, owner,
+        start_date, due_date, priority_id, is_recurring, tags, pre_archive_status, waiting_on, follow_up_date
+      ON tasks
+      BEGIN
+        UPDATE tasks SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+    `,
+  },
 ]
 
 /**

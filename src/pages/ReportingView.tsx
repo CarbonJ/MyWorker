@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { useSearch } from '@/contexts/SearchContext'
 import { getAllProjects, markProjectReviewed, restoreProjectReviewed, setProjectSnooze, updateProject } from '@/db/projects'
 import { getDropdownOptions } from '@/db/dropdownOptions'
-import { getAllTasks } from '@/db/tasks'
+import { getAllTasks, updateTask } from '@/db/tasks'
 import { getAllWorkLogEntries } from '@/db/workLog'
 import { getSavedViewsForPage, upsertSavedView, deleteSavedView } from '@/db/savedViews'
 import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry } from '@/types'
@@ -23,6 +23,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AttentionList } from '@/components/dashboard/AttentionList'
 import { AreaCoverage, type AreaKey } from '@/components/dashboard/AreaCoverage'
 import { ReviewSession } from '@/components/dashboard/ReviewSession'
+import { WaitingList } from '@/components/dashboard/WaitingList'
+import { TaskModal } from '@/components/TaskModal'
+import { isWaiting } from '@/lib/waiting'
 import { RagPicker, StatusCommentEdit } from '@/components/dashboard/InlineEdits'
 import {
   buildReviewRows, byAttention, indexActivity, loadReviewCycleDays,
@@ -173,6 +176,7 @@ export default function ReportingView() {
   }
   // The open review: its queue is fixed at the start; the key starts each one fresh
   const [review, setReview] = useState<{ key: number; queue: number[]; scopeLabel: string } | null>(null)
+  const [editingTask, setEditingTask] = useState<Task | null>(null)
 
   const { data, reload: load, patchData } = useDataLoader<PageData>(
     async () => {
@@ -395,6 +399,32 @@ export default function ReportingView() {
       .catch(err => toast.error(`Could not mark it reviewed: ${err instanceof Error ? err.message : String(err)}`))
   }
 
+  const filtersActive = ragFilters.length > 0 || areaFilters.length > 0 || priorityFilters.length > 0 || statusFilters.length > 0 || tagFilters.length > 0 || activeQuickFilter !== null
+
+  // Waiting on others: tasks of the projects shown, plus project-less ones when nothing is filtered
+  const waitingTasks = useMemo(() => {
+    const shown = new Set(sorted.map(p => p.id))
+    const unfiltered = !filtersActive && !query.trim()
+    return allTasks.filter(t => isWaiting(t) && (t.projectId !== null ? shown.has(t.projectId) : unfiltered))
+  }, [allTasks, sorted, filtersActive, query])
+
+  const whereLabel = (t: Task) => t.projectId !== null
+    ? projects.find(p => p.id === t.projectId)?.workItem ?? ''
+    : productAreas.find(a => a.id === t.productAreaId)?.label ?? 'Inbox'
+
+  const updateWaiting = (t: Task, patch: { waitingOn?: string; followUpDate?: string | null }, done: string) => {
+    const before = { waitingOn: t.waitingOn, followUpDate: t.followUpDate }
+    updateTask({ id: t.id, ...patch })
+      .then(() => {
+        window.dispatchEvent(new Event('myworker:task-saved'))
+        load()
+        toast.success(`${done}: ${t.title}`, {
+          action: { label: 'Undo', onClick: () => { updateTask({ id: t.id, ...before }).then(load).catch(console.error) } },
+        })
+      })
+      .catch(err => toast.error(`Could not update the task: ${err instanceof Error ? err.message : String(err)}`))
+  }
+
   /** Snooze until a date (or on hold), or wake with null; Undo puts back what it was. */
   const snooze = (p: Project, until: string | null) => {
     const previous = p.snoozedUntil
@@ -589,7 +619,6 @@ export default function ReportingView() {
   }
 
   const thClass = 'relative px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer select-none hover:text-foreground whitespace-nowrap'
-  const filtersActive = ragFilters.length > 0 || areaFilters.length > 0 || priorityFilters.length > 0 || statusFilters.length > 0 || tagFilters.length > 0 || activeQuickFilter !== null
 
   // ── Column resizing ────────────────────────────────────────────────────────
   const COL_KEYS = ['staleness', 'ragStatus', 'workItem', 'productArea', 'priority', 'projectStatus', 'openTasks', 'latestStatus', 'latestUpdate'] as const
@@ -1123,6 +1152,7 @@ export default function ReportingView() {
             onMarkReviewed={markReviewed}
             onSnooze={snooze}
           />
+          <WaitingList tasks={waitingTasks} whereLabel={whereLabel} onOpen={setEditingTask} onUpdate={updateWaiting} />
         </div>
       )}
 
@@ -1291,6 +1321,14 @@ export default function ReportingView() {
           projectStatuses={projectStatuses}
         />
       )}
+
+      <TaskModal
+        task={editingTask}
+        open={!!editingTask}
+        onClose={() => setEditingTask(null)}
+        onSaved={() => { setEditingTask(null); load() }}
+        projects={projects}
+      />
 
       {/* ── Export Modal ─────────────────────────────────────────────────── */}
       <ReportingExportModal

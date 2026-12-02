@@ -11,6 +11,7 @@ import { TagInput } from '@/components/TagInput'
 import { getAllContacts, createContact, updateContact, deleteContact } from '@/db/contacts'
 import { getAllTagNames } from '@/db/projects'
 import { BacklinksPanel } from '@/components/BacklinksPanel'
+import { WaitingOnPanel } from '@/components/WaitingOnPanel'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import type { Contact, WikiEntity } from '@/types'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -519,6 +520,7 @@ export default function ContactsPage() {
                             ) : (
                               <p className="text-xs text-muted-foreground italic">No notes.</p>
                             )}
+                            <WaitingOnPanel contactName={contact.name} />
                             <BacklinksPanel targetType="contact" targetId={contact.id} entityName={contact.name} />
                           </div>
                         </div>
