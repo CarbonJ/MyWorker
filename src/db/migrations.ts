@@ -770,6 +770,14 @@ const migrations: Migration[] = [
       ALTER TABLE projects ADD COLUMN snoozed_until TEXT;
     `,
   },
+  {
+    version: 32,
+    up: `
+      -- The project status that means "on hold" (at most one, like is_done): projects
+      -- with it are treated as snoozed on the Dashboard for as long as they have it.
+      ALTER TABLE dropdown_options ADD COLUMN is_hold INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ]
 
 export async function runMigrations(handle: DbHandle): Promise<void> {

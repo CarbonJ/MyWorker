@@ -87,8 +87,9 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     // Restore dropdown options first (projects reference them)
     for (const opt of data.dropdownOptions ?? []) {
       await exec(sqlite, db,
-        `INSERT INTO dropdown_options (id, type, label, sort_order, color, is_done) VALUES (?, ?, ?, ?, ?, ?)`,
-        [opt.id as number, opt.type as string, opt.label as string, opt.sort_order as number, (opt.color as string) ?? '', (opt.is_done as number | undefined) ?? 0],
+        `INSERT INTO dropdown_options (id, type, label, sort_order, color, is_done, is_hold) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [opt.id as number, opt.type as string, opt.label as string, opt.sort_order as number, (opt.color as string) ?? '',
+          (opt.is_done as number | undefined) ?? 0, (opt.is_hold as number | undefined) ?? 0],
       )
     }
     // Backups made before the done status could be chosen: use the one named "Done", as migration v29 did

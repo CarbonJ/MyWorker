@@ -291,7 +291,7 @@ export default function DataHealthPage() {
 
         {/* ── Unused dropdown values ── */}
         <Section icon={ENTITY_ICONS.area} title="Unused dropdown values" count={report.unusedOptions.length}
-          hint="Priorities, areas and statuses no project or task uses (linked areas and the “Done” status are never listed). Deleting one is permanent, but nothing uses it.">
+          hint="Priorities, areas and statuses no project or task uses (linked areas and the Done and On hold statuses are never listed). Deleting one is permanent, but nothing uses it.">
           <ul className="divide-y">
             {report.unusedOptions.map(o => (
               <li key={o.id} className="py-1.5 flex items-center gap-2">

@@ -128,9 +128,12 @@ export function reasonTone(r: AttentionReason): 'red' | 'amber' {
 /** snoozed_until for "on hold": snoozed with no wake date. */
 export const ON_HOLD = '9999-12-31'
 
-/** Snoozed projects aren't flagged or due for review until their wake date. */
-export function isSnoozed(p: Project, today: string): boolean {
-  return !!p.snoozedUntil && p.snoozedUntil > today
+/**
+ * Snoozed projects aren't flagged or due for review: until their wake date, or
+ * for as long as they have the status marked On hold in Settings.
+ */
+export function isSnoozed(p: Project, today: string, holdStatusId: number | null = null): boolean {
+  return (!!p.snoozedUntil && p.snoozedUntil > today) || (holdStatusId !== null && p.statusId === holdStatusId)
 }
 
 export function snoozeLabel(until: string): string {
@@ -144,19 +147,27 @@ export interface ProjectReviewRow {
   reviewDue: boolean
   /** Hidden from Needs attention and the review queue until it wakes */
   snoozed: boolean
+  /** Snoozed by having the On hold status (wakes when the status changes, not by date) */
+  heldByStatus: boolean
   lastLog: WorkLogEntry | undefined
 }
 
-export function buildReviewRows(projects: Project[], activity: ProjectActivity, cycleDays: number, today: string, now: number): ProjectReviewRow[] {
+export function buildReviewRows(
+  projects: Project[], activity: ProjectActivity, cycleDays: number, today: string, now: number,
+  /** The project status marked On hold, if any */
+  holdStatusId: number | null = null,
+): ProjectReviewRow[] {
   return projects.map(project => {
     const reasons = attentionReasons(project, activity, today, now)
-    const snoozed = isSnoozed(project, today)
+    const snoozed = isSnoozed(project, today, holdStatusId)
+    const heldByStatus = holdStatusId !== null && project.statusId === holdStatusId
     return {
       project,
       reasons,
       score: attentionScore(reasons, project.ragStatus),
       reviewDue: !snoozed && isReviewDue(project.reviewedAt, cycleDays, now),
       snoozed,
+      heldByStatus,
       lastLog: activity.lastLog.get(project.id),
     }
   })
@@ -165,4 +176,15 @@ export function buildReviewRows(projects: Project[], activity: ProjectActivity, 
 /** Most in need first; ties by name. Used for the attention list and the review queue. */
 export function byAttention(a: ProjectReviewRow, b: ProjectReviewRow): number {
   return b.score - a.score || a.project.workItem.localeCompare(b.project.workItem, undefined, { sensitivity: 'base' })
+}
+
+/** Why a snoozed row is snoozed: the On hold status, or a snooze date. */
+export function rowSnoozeLabel(r: ProjectReviewRow, holdStatusLabel: string): string {
+  return r.heldByStatus ? `On hold (status "${holdStatusLabel}")` : snoozeLabel(r.project.snoozedUntil ?? ON_HOLD)
+}
+
+/** Snoozed rows by wake date; on hold (either kind) last. */
+export function bySnoozeEnd(a: ProjectReviewRow, b: ProjectReviewRow): number {
+  const end = (r: ProjectReviewRow) => r.heldByStatus ? ON_HOLD : r.project.snoozedUntil ?? ON_HOLD
+  return end(a).localeCompare(end(b)) || a.project.workItem.localeCompare(b.project.workItem)
 }

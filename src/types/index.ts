@@ -85,6 +85,8 @@ export interface DropdownOption {
   color: string
   /** Project status only: the status Mark Complete sets (at most one). */
   isDone: boolean
+  /** Project status only: "on hold" — projects with it are snoozed on the Dashboard (at most one). */
+  isHold: boolean
 }
 
 export interface NotebookPage {

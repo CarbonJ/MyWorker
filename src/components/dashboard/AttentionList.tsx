@@ -10,16 +10,18 @@ import { useState } from 'react'
 import { BellOff, Check, ChevronRight } from 'lucide-react'
 import type { DropdownOption, Project, RagStatus } from '@/types'
 import type { ProjectReviewRow } from '@/lib/projectReview'
-import { daysSince, reasonLabel, reasonTone, snoozeLabel } from '@/lib/projectReview'
+import { daysSince, reasonLabel, reasonTone, rowSnoozeLabel } from '@/lib/projectReview'
 import { RagPicker, SnoozeMenu, StatusCommentEdit } from './InlineEdits'
 import { ReasonChip } from './ReviewSession'
 import { fmtDate } from '@/lib/utils'
 
-export function AttentionList({ rows, snoozedRows, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
+export function AttentionList({ rows, snoozedRows, holdStatusLabel, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
   /** Rows with at least one reason, already in order */
   rows: ProjectReviewRow[]
   /** Snoozed projects (after filters), listed apart */
   snoozedRows: ProjectReviewRow[]
+  /** Name of the status marked On hold (for "On hold (status …)") */
+  holdStatusLabel: string
   /** Projects (after filters) with nothing to flag */
   clearCount: number
   productAreas: DropdownOption[]
@@ -113,22 +115,26 @@ export function AttentionList({ rows, snoozedRows, clearCount, productAreas, now
           </button>
           {showSnoozed && (
             <ul className="mt-1.5 divide-y border rounded-lg bg-background">
-              {snoozedRows.map(({ project: p, reasons }) => (
+              {snoozedRows.map(row => { const { project: p, reasons } = row; return (
                 <li key={p.id} className="flex items-center gap-3 px-3 py-1.5">
                   <button type="button" onClick={() => onOpen(p.id)}
                     className="text-sm text-primary hover:underline underline-offset-2 truncate text-left min-w-0">
                     {p.workItem}
                   </button>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">{snoozeLabel(p.snoozedUntil!)}</span>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">{rowSnoozeLabel(row, holdStatusLabel)}</span>
                   {reasons.length > 0 && (
                     <span className="text-[11px] text-muted-foreground/80 truncate">· {reasons.map(reasonLabel).join(', ')}</span>
                   )}
-                  <button type="button" onClick={() => onSnooze(p, null)}
-                    className="ml-auto h-6 px-2 rounded-md border text-xs whitespace-nowrap hover:bg-accent transition-colors">
-                    Wake now
-                  </button>
+                  {row.heldByStatus ? (
+                    <span className="ml-auto text-[11px] text-muted-foreground whitespace-nowrap">Change its status to wake it</span>
+                  ) : (
+                    <button type="button" onClick={() => onSnooze(p, null)}
+                      className="ml-auto h-6 px-2 rounded-md border text-xs whitespace-nowrap hover:bg-accent transition-colors">
+                      Wake now
+                    </button>
+                  )}
                 </li>
-              ))}
+              ) })}
             </ul>
           )}
         </div>

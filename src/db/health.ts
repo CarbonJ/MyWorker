@@ -255,18 +255,18 @@ const OPTION_TYPES: DropdownType[] = ['priority', 'product_area', 'project_statu
 
 /**
  * Dropdown values no project or task uses. Areas that are [[linked]] somewhere
- * are left out (deleting them would break those links), and so is the done
- * status, which Mark Complete relies on.
+ * are left out (deleting them would break those links), and so are the done
+ * and on-hold statuses, which Mark Complete and the Dashboard rely on.
  */
 export async function findUnusedOptions(): Promise<UnusedOption[]> {
-  const rows = await query(`SELECT id, type, label, is_done FROM dropdown_options WHERE type IN ('priority', 'product_area', 'project_status') ORDER BY type, sort_order`)
+  const rows = await query(`SELECT id, type, label, is_done, is_hold FROM dropdown_options WHERE type IN ('priority', 'product_area', 'project_status') ORDER BY type, sort_order`)
   const linked = await linkedKeys()
   const out: UnusedOption[] = []
   for (const r of rows) {
     const type = r.type as DropdownType
     const label = r.label as string
     if (!OPTION_TYPES.includes(type)) continue
-    if (type === 'project_status' && r.is_done) continue
+    if (type === 'project_status' && (r.is_done || r.is_hold)) continue
     if (type === 'product_area' && linked.has(wikiLinkKey(label))) continue
     if (await getOptionUsageCount(r.id as number, type) === 0) out.push({ id: r.id as number, type, label })
   }

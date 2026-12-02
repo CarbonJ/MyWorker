@@ -24,11 +24,11 @@ function makeTask(over: Partial<Task> & { id: number; title: string; projectId: 
 }
 
 const areas: DropdownOption[] = [
-  { id: 10, type: 'product_area', label: 'Ops', sortOrder: 0, color: '', isDone: false },
-  { id: 11, type: 'product_area', label: 'Tech', sortOrder: 1, color: '', isDone: false },
+  { id: 10, type: 'product_area', label: 'Ops', sortOrder: 0, color: '', isDone: false, isHold: false },
+  { id: 11, type: 'product_area', label: 'Tech', sortOrder: 1, color: '', isDone: false, isHold: false },
 ]
 const priorities: DropdownOption[] = [
-  { id: 20, type: 'priority', label: 'High', sortOrder: 0, color: '', isDone: false },
+  { id: 20, type: 'priority', label: 'High', sortOrder: 0, color: '', isDone: false, isHold: false },
 ]
 
 const TEMPLATE = `# Report {{date}}

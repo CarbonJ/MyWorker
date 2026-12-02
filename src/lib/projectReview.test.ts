@@ -74,6 +74,13 @@ describe('snooze', () => {
     expect(rows(project({ snoozedUntil: ON_HOLD }))).toMatchObject({ snoozed: true, reviewDue: false })
   })
 
+  it('treats the On hold status as snoozed for as long as the project has it', () => {
+    const held = buildReviewRows([project({ statusId: 5 })], indexActivity([], []), 7, TODAY, NOW, 5)[0]
+    expect(held).toMatchObject({ snoozed: true, heldByStatus: true, reviewDue: false })
+    const other = buildReviewRows([project({ statusId: 4 })], indexActivity([], []), 7, TODAY, NOW, 5)[0]
+    expect(other).toMatchObject({ snoozed: false, heldByStatus: false })
+  })
+
   it('still records why it would need attention, for when it wakes', () => {
     expect(rows(project({ snoozedUntil: ON_HOLD })).reasons.map(r => r.kind)).toEqual(['stale', 'no_open_tasks'])
   })

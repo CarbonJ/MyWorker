@@ -26,7 +26,7 @@ import { ReviewSession } from '@/components/dashboard/ReviewSession'
 import { RagPicker, StatusCommentEdit } from '@/components/dashboard/InlineEdits'
 import {
   buildReviewRows, byAttention, indexActivity, loadReviewCycleDays,
-  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, snoozeLabel, type ProjectReviewRow,
+  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, snoozeLabel, rowSnoozeLabel, bySnoozeEnd, type ProjectReviewRow,
 } from '@/lib/projectReview'
 
 type DashboardTab = 'attention' | 'all'
@@ -264,9 +264,11 @@ export default function ReportingView() {
 
   // ── Review: why each project needs attention, and whether it's due for review ──
 
+  // The project status marked On hold in Settings: projects with it count as snoozed
+  const holdStatus = projectStatuses.find(s => s.isHold)
   const reviewRows = useMemo(
-    () => buildReviewRows(projects, indexActivity(allTasks, allWorkLog), cycleDays, localToday(), now),
-    [projects, allTasks, allWorkLog, cycleDays, now],
+    () => buildReviewRows(projects, indexActivity(allTasks, allWorkLog), cycleDays, localToday(), now, holdStatus?.id ?? null),
+    [projects, allTasks, allWorkLog, cycleDays, now, holdStatus],
   )
   const reviewRowById = useMemo(() => new Map(reviewRows.map(r => [r.project.id, r])), [reviewRows])
   // Snoozed projects don't count toward the cycle either way
@@ -350,7 +352,7 @@ export default function ReportingView() {
   )
   const attentionRows = useMemo(() => filteredRows.filter(r => !r.snoozed && r.reasons.length > 0).sort(byAttention), [filteredRows])
   const snoozedRows = useMemo(
-    () => filteredRows.filter(r => r.snoozed).sort((a, b) => a.project.snoozedUntil!.localeCompare(b.project.snoozedUntil!)),
+    () => filteredRows.filter(r => r.snoozed).sort(bySnoozeEnd),
     [filteredRows],
   )
   const dueInView = filteredRows.filter(r => r.reviewDue).length
@@ -1102,6 +1104,7 @@ export default function ReportingView() {
           <AttentionList
             rows={attentionRows}
             snoozedRows={snoozedRows}
+            holdStatusLabel={holdStatus?.label ?? ''}
             clearCount={filteredRows.length - attentionRows.length - snoozedRows.length}
             productAreas={productAreas}
             now={now}
@@ -1188,7 +1191,7 @@ export default function ReportingView() {
                   <td className="pl-5 pr-3 py-1 font-medium">
                     <span className="text-primary underline-offset-2 hover:underline">{p.workItem}</span>
                     {reviewRowById.get(p.id)?.snoozed && (
-                      <span title={snoozeLabel(p.snoozedUntil!)}><BellOff className="inline h-3 w-3 ml-1.5 text-muted-foreground align-baseline" /></span>
+                      <span title={rowSnoozeLabel(reviewRowById.get(p.id)!, holdStatus?.label ?? '')}><BellOff className="inline h-3 w-3 ml-1.5 text-muted-foreground align-baseline" /></span>
                     )}
                   </td>
 

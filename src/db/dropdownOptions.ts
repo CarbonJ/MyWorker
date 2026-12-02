@@ -10,6 +10,7 @@ function rowToOption(row: Record<string, unknown>): DropdownOption {
     sortOrder: row.sort_order as number,
     color: (row.color as string) ?? '',
     isDone: !!(row.is_done as number),
+    isHold: !!(row.is_hold as number),
   }
 }
 
@@ -70,10 +71,23 @@ export async function updateDropdownOption(
   }
 }
 
-/** Make this project status the one Mark Complete sets (clearing it from any other). */
-export async function setDoneStatus(id: number): Promise<void> {
+/** A project status's special meaning: Mark Complete's status, or "on hold". */
+export type StatusRole = 'done' | 'hold' | null
+
+/**
+ * Give a project status a role. Each role belongs to one status at most, so it
+ * moves from whichever status had it; a status has at most one role.
+ */
+export async function setStatusRole(id: number, role: StatusRole): Promise<void> {
+  if (role === null) {
+    await run(`UPDATE dropdown_options SET is_done = 0, is_hold = 0 WHERE id = ?`, [id])
+    return
+  }
+  const [mine, other] = role === 'done' ? ['is_done', 'is_hold'] : ['is_hold', 'is_done']
   await run(
-    `UPDATE dropdown_options SET is_done = (id = ?) WHERE type = 'project_status' AND (is_done = 1 OR id = ?)`,
+    `UPDATE dropdown_options
+       SET ${mine} = (id = ?), ${other} = CASE WHEN id = ? THEN 0 ELSE ${other} END
+     WHERE type = 'project_status'`,
     [id, id],
   )
 }
