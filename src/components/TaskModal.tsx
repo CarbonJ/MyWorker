@@ -14,9 +14,8 @@ import { MarkdownField } from '@/components/MarkdownField'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Calendar } from '@/components/ui/calendar'
-import { ChevronsUpDown, Check, X, CalendarIcon } from 'lucide-react'
-import { cn, fmtDate, localToday, nextDayShortcut, toLocalDateString } from '@/lib/utils'
+import { ChevronsUpDown, Check, X } from 'lucide-react'
+import { cn, fmtDate } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { TagInput } from '@/components/TagInput'
 import { askConfirm } from '@/lib/confirm'
@@ -415,71 +414,11 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
 
             <div className={cn(fieldClass, 'min-w-0')}>
               <Label>Start Date</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal h-9 px-3">
-                    <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                    {startDate}
-                    {startDate && (
-                      <span
-                        role="button"
-                        onClick={e => { e.stopPropagation(); setStartDate('') }}
-                        className="ml-auto text-muted-foreground hover:text-foreground"
-                        aria-label="Clear start date"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={startDate ? new Date(startDate + 'T12:00:00') : undefined}
-                    onSelect={d => setStartDate(d ? toLocalDateString(d) : '')}
-                    initialFocus
-                  />
-                  <div className="border-t px-3 py-2 flex gap-2">
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => setStartDate('')}>Clear</button>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => setStartDate(localToday())}>Today</button>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => setStartDate(nextDayShortcut().date)}>{nextDayShortcut().label}</button>
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <DatePickerButton value={startDate} onChange={setStartDate} placeholder="" className="h-9" />
             </div>
             <div className={cn(fieldClass, 'min-w-0')}>
               <Label>Due Date</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal h-9 px-3">
-                    <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                    {dueDate}
-                    {dueDate && (
-                      <span
-                        role="button"
-                        onClick={e => { e.stopPropagation(); setDueDate('') }}
-                        className="ml-auto text-muted-foreground hover:text-foreground"
-                        aria-label="Clear due date"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={dueDate ? new Date(dueDate + 'T12:00:00') : undefined}
-                    onSelect={d => setDueDate(d ? toLocalDateString(d) : '')}
-                    initialFocus
-                  />
-                  <div className="border-t px-3 py-2 flex gap-2">
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => setDueDate('')}>Clear</button>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => setDueDate(localToday())}>Today</button>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => setDueDate(nextDayShortcut().date)}>{nextDayShortcut().label}</button>
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <DatePickerButton value={dueDate} onChange={setDueDate} placeholder="" className="h-9" />
             </div>
           </div>
 
@@ -512,8 +451,18 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
           <div className="grid grid-cols-4 gap-4 items-end">
             <div className="col-span-2 space-y-1.5 min-w-0">
               <Label htmlFor="task-waiting">Waiting on</Label>
-              <Input id="task-waiting" list="task-waiting-people" value={waitingOn}
-                onChange={e => setWaitingOn(e.target.value)} placeholder="Nobody — or who you're waiting for" />
+              <div className="relative">
+                <Input id="task-waiting" list="task-waiting-people" value={waitingOn}
+                  onChange={e => setWaitingOn(e.target.value)} placeholder="Nobody — or who you're waiting for"
+                  className={waitingOn ? 'pr-8' : ''} />
+                {waitingOn && (
+                  <button type="button" aria-label="Stop waiting" title="Stop waiting (clears the follow-up too)"
+                    onClick={() => { setWaitingOn(''); setFollowUp('') }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               <datalist id="task-waiting-people">
                 {peopleNames.map(n => <option key={n} value={n} />)}
               </datalist>
