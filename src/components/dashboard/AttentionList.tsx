@@ -7,28 +7,32 @@
  */
 
 import { useState } from 'react'
-import { BellOff, Check, ChevronRight } from 'lucide-react'
+import { BellOff, Check, ChevronDown, ChevronRight } from 'lucide-react'
 import type { DropdownOption, Project, RagStatus } from '@/types'
 import type { ProjectReviewRow } from '@/lib/projectReview'
 import { daysSince, reasonLabel, reasonTone, rowSnoozeLabel } from '@/lib/projectReview'
 import { RagPicker, SnoozeMenu, StatusCommentEdit } from './InlineEdits'
 import { ReasonChip } from './ReviewSession'
 import { fmtDate } from '@/lib/utils'
+import { dotClass } from '@/lib/colors'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export function AttentionList({ rows, snoozedRows, holdStatusLabel, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
+export function AttentionList({ rows, snoozedRows, holdStatusLabel, projectStatuses, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
   /** Rows with at least one reason, already in order */
   rows: ProjectReviewRow[]
   /** Snoozed projects (after filters), listed apart */
   snoozedRows: ProjectReviewRow[]
   /** Name of the status marked On hold (for "On hold (status …)") */
   holdStatusLabel: string
+  /** For waking an on-hold project by giving it another status */
+  projectStatuses: DropdownOption[]
   /** Projects (after filters) with nothing to flag */
   clearCount: number
   productAreas: DropdownOption[]
   /** Date.now() as of page load, for "reviewed Nd ago" */
   now: number
   onOpen: (id: number) => void
-  onUpdate: (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus }) => void
+  onUpdate: (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus; statusId?: number | null }) => void
   onMarkReviewed: (p: Project) => void
   /** Snooze until a date, or wake (null) */
   onSnooze: (p: Project, until: string | null) => void
@@ -126,7 +130,7 @@ export function AttentionList({ rows, snoozedRows, holdStatusLabel, clearCount, 
                     <span className="text-[11px] text-muted-foreground/80 truncate">· {reasons.map(reasonLabel).join(', ')}</span>
                   )}
                   {row.heldByStatus ? (
-                    <span className="ml-auto text-[11px] text-muted-foreground whitespace-nowrap">Change its status to wake it</span>
+                    <WakeByStatus statuses={projectStatuses.filter(s => !s.isHold)} onPick={id => onUpdate(p, { statusId: id })} />
                   ) : (
                     <button type="button" onClick={() => onSnooze(p, null)}
                       className="ml-auto h-6 px-2 rounded-md border text-xs whitespace-nowrap hover:bg-accent transition-colors">
@@ -140,5 +144,30 @@ export function AttentionList({ rows, snoozedRows, holdStatusLabel, clearCount, 
         </div>
       )}
     </div>
+  )
+}
+
+/** "Change status…": pick another status, which ends the On hold. */
+function WakeByStatus({ statuses, onPick }: { statuses: DropdownOption[]; onPick: (statusId: number) => void }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" title="Give it another status to wake it"
+          className="ml-auto inline-flex items-center gap-1 h-6 px-2 rounded-md border text-xs whitespace-nowrap hover:bg-accent transition-colors">
+          Change status <ChevronDown className="h-3 w-3" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-48 p-1" align="end">
+        {statuses.length === 0
+          ? <p className="px-2 py-1 text-xs text-muted-foreground">No other statuses</p>
+          : statuses.map(s => (
+            <button key={s.id} type="button" onClick={() => onPick(s.id)}
+              className="w-full flex items-center gap-2 px-2 py-1 rounded text-left text-xs hover:bg-accent">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${s.color ? dotClass(s.color) : 'bg-muted-foreground/40'}`} />
+              {s.label}
+            </button>
+          ))}
+      </PopoverContent>
+    </Popover>
   )
 }

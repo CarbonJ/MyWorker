@@ -366,12 +366,21 @@ export default function ReportingView() {
   )
 
   /** Status comment / RAG edited in place: show it at once, then save. */
-  const updateInline = (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus }) => {
+  const updateInline = (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus; statusId?: number | null }) => {
     patchData(d => ({ ...d, projects: d.projects.map(x => x.id === p.id ? { ...x, ...patch } : x) }))
-    updateProject({ id: p.id, ...patch }).catch(err => {
-      toast.error(`Could not save: ${err instanceof Error ? err.message : String(err)}`)
-      load()
-    })
+    updateProject({ id: p.id, ...patch })
+      .then(() => {
+        // A new status (waking an on-hold project) is worth confirming, with Undo
+        if (patch.statusId === undefined) return
+        const label = projectStatuses.find(s => s.id === patch.statusId)?.label ?? 'none'
+        toast.success(`${p.workItem}: status now "${label}"`, {
+          action: { label: 'Undo', onClick: () => updateInline({ ...p, ...patch }, { statusId: p.statusId }) },
+        })
+      })
+      .catch(err => {
+        toast.error(`Could not save: ${err instanceof Error ? err.message : String(err)}`)
+        load()
+      })
   }
 
   const markReviewed = (p: Project) => {
@@ -1105,6 +1114,7 @@ export default function ReportingView() {
             rows={attentionRows}
             snoozedRows={snoozedRows}
             holdStatusLabel={holdStatus?.label ?? ''}
+            projectStatuses={projectStatuses}
             clearCount={filteredRows.length - attentionRows.length - snoozedRows.length}
             productAreas={productAreas}
             now={now}
