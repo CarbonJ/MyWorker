@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 /** Area filter value: the area id as text, or '' for projects with no area (as the Dashboard filters use). */
 export type AreaKey = string
 
-interface AreaStats { key: AreaKey; label: string; color: string; total: number; reviewed: number; attention: number }
+interface AreaStats { key: AreaKey; label: string; color: string; total: number; reviewed: number; attention: number; snoozed: number }
 
 export function AreaCoverage({ rows, productAreas, selected, onSelect, onReview }: {
   rows: ProjectReviewRow[]
@@ -26,13 +26,15 @@ export function AreaCoverage({ rows, productAreas, selected, onSelect, onReview 
     let s = stats.get(key)
     if (!s) {
       const area = productAreas.find(a => String(a.id) === key)
-      s = { key, label: area?.label ?? 'No area', color: area?.color ?? '', total: 0, reviewed: 0, attention: 0 }
+      s = { key, label: area?.label ?? 'No area', color: area?.color ?? '', total: 0, reviewed: 0, attention: 0, snoozed: 0 }
       stats.set(key, s)
     }
     return s
   }
   for (const r of rows) {
     const s = entry(String(r.project.productAreaId ?? ''))
+    // Snoozed projects are counted apart, not as reviewed or due
+    if (r.snoozed) { s.snoozed++; continue }
     s.total++
     if (!r.reviewDue) s.reviewed++
     if (r.reasons.length > 0) s.attention++
@@ -45,7 +47,7 @@ export function AreaCoverage({ rows, productAreas, selected, onSelect, onReview 
   return (
     <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
       {list.map(s => {
-        const pct = Math.round(s.reviewed / s.total * 100)
+        const pct = s.total ? Math.round(s.reviewed / s.total * 100) : 100
         const isSelected = selected.length === 1 && selected[0] === s.key
         const allDone = s.reviewed === s.total
         return (
@@ -70,7 +72,7 @@ export function AreaCoverage({ rows, productAreas, selected, onSelect, onReview 
               <div className={cn('h-full transition-all', allDone ? 'bg-green-500' : 'bg-primary')} style={{ width: `${pct}%` }} />
             </div>
             <div className="flex items-center text-[11px] text-muted-foreground tabular-nums">
-              <span>{s.reviewed}/{s.total} reviewed</span>
+              <span>{s.reviewed}/{s.total} reviewed{s.snoozed > 0 && ` · ${s.snoozed} snoozed`}</span>
               {s.attention > 0
                 ? <span className="ml-auto text-amber-700 dark:text-amber-400 font-medium">{s.attention} need{s.attention === 1 ? 's' : ''} attention</span>
                 : <span className="ml-auto">all clear</span>}

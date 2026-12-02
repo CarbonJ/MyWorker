@@ -40,6 +40,8 @@ export interface Project {
   archivedAt: string | null
   /** When the project was last marked reviewed (UTC 'YYYY-MM-DD HH:MM:SS'); null if never. */
   reviewedAt: string | null
+  /** Dashboard snooze: local date it wakes (YYYY-MM-DD), '9999-12-31' for on hold; null if not snoozed. */
+  snoozedUntil: string | null
   createdAt: string
   updatedAt: string
 }

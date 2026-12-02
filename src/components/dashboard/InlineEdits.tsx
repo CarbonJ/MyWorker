@@ -1,15 +1,18 @@
 /**
- * Small in-place editors for the Dashboard: a RAG picker and the status
- * comment. Clicks and keys stay inside, so they work in clickable table rows.
+ * Small in-place editors for the Dashboard: a RAG picker, the status comment
+ * and the snooze menu. Clicks and keys stay inside, so they work in clickable
+ * table rows.
  */
 
 import { useState } from 'react'
-import { Pencil } from 'lucide-react'
+import { BellOff, Pencil } from 'lucide-react'
 import type { RagStatus } from '@/types'
 import { RagBadge } from '@/components/RagBadge'
+import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RAG_OPTIONS } from '@/lib/colors'
-import { cn } from '@/lib/utils'
+import { ON_HOLD } from '@/lib/projectReview'
+import { cn, localToday, toLocalDateString } from '@/lib/utils'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
@@ -85,5 +88,51 @@ export function StatusCommentEdit({ value, onSave, className, display }: {
         : <span className="text-xs text-muted-foreground/60 italic">Add a status comment</span>)}
       <Pencil className="inline h-3 w-3 ml-1 opacity-0 group-hover/status:opacity-60 align-baseline" />
     </div>
+  )
+}
+
+const inDays = (n: number) => toLocalDateString(new Date(Date.now() + n * 86_400_000))
+
+/**
+ * Snooze a project on the Dashboard: it leaves Needs attention and the review
+ * queue until the chosen day, or indefinitely when put on hold.
+ */
+export function SnoozeMenu({ onSnooze, className, align = 'end', side }: {
+  onSnooze: (until: string) => void
+  className?: string
+  align?: 'start' | 'end'
+  side?: 'top' | 'bottom'
+}) {
+  const [open, setOpen] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const choose = (until: string) => { setOpen(false); setPicking(false); onSnooze(until) }
+  const item = 'w-full text-left px-2 py-1 rounded text-xs hover:bg-accent'
+
+  return (
+    <Popover open={open} onOpenChange={v => { setOpen(v); if (!v) setPicking(false) }}>
+      <PopoverTrigger asChild>
+        <button type="button" onClick={stop} title="Hide from Needs attention and reviews for a while"
+          className={cn('inline-flex items-center gap-1 h-6 px-2 rounded-md text-xs whitespace-nowrap text-muted-foreground hover:text-foreground hover:bg-accent transition-colors', className)}>
+          <BellOff className="h-3.5 w-3.5" /> Snooze
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-1" align={align} side={side} onClick={stop}>
+        {picking ? (
+          <Calendar mode="single" disabled={d => toLocalDateString(d) <= localToday()}
+            onSelect={d => { if (d) choose(toLocalDateString(d)) }} initialFocus />
+        ) : (
+          <div className="flex flex-col w-48">
+            <button type="button" className={item} onClick={() => choose(inDays(7))}>1 week</button>
+            <button type="button" className={item} onClick={() => choose(inDays(14))}>2 weeks</button>
+            <button type="button" className={item} onClick={() => choose(inDays(30))}>1 month</button>
+            <button type="button" className={item} onClick={() => setPicking(true)}>Until a date…</button>
+            <div className="my-1 border-t" />
+            <button type="button" className={item} onClick={() => choose(ON_HOLD)}>
+              On hold <span className="text-muted-foreground">(until I wake it)</span>
+            </button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }

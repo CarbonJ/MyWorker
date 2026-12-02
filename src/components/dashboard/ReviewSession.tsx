@@ -8,20 +8,22 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, CircleDot, ExternalLink, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarIcon, CheckCircle2, Circle, CircleDot, ExternalLink, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DropdownOption, Project, RagStatus, Task, WorkLogEntry } from '@/types'
-import { getProjectById, markProjectReviewed, updateProject } from '@/db/projects'
+import { getProjectById, markProjectReviewed, setProjectSnooze, updateProject } from '@/db/projects'
 import { getWorkLogByProject, addWorkLogEntry } from '@/db/workLog'
 import { getTasksByProject, createTask } from '@/db/tasks'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { TaskModal } from '@/components/TaskModal'
-import { RagPicker } from './InlineEdits'
-import { attentionReasons, daysSince, indexActivity, reasonLabel, reasonTone } from '@/lib/projectReview'
+import { Calendar } from '@/components/ui/calendar'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { RagPicker, SnoozeMenu } from './InlineEdits'
+import { attentionReasons, daysSince, indexActivity, reasonLabel, reasonTone, snoozeLabel } from '@/lib/projectReview'
 import { pillClass, dotOnPillClass } from '@/lib/colors'
-import { cn, dueDateTextClass, fmtDate, localToday } from '@/lib/utils'
+import { cn, dueDateTextClass, fmtDate, localToday, nextDayShortcut, toLocalDateString } from '@/lib/utils'
 
 interface Card {
   project: Project
@@ -128,6 +130,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
   const [logDraft, setLogDraft] = useState('')
   const [taskDraft, setTaskDraft] = useState('')
   const [taskDue, setTaskDue] = useState('')
+  const [dueOpen, setDueOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [busy, setBusy] = useState(false)
   const [now] = useState(Date.now)
@@ -201,6 +204,18 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
       failed('Could not mark it reviewed')(err)
       setBusy(false)
     }
+  }
+
+  /** Snooze and move on; it isn't counted as reviewed. */
+  const snooze = async (until: string) => {
+    if (!card || busy) return
+    try {
+      await saveStatus()
+      await setProjectSnooze(card.project.id, until)
+      toast.success(`${snoozeLabel(until)}: ${card.project.workItem}`)
+      onChanged()
+      onMove(1)
+    } catch (err) { failed('Could not snooze')(err) }
   }
 
   const p = card?.project
@@ -308,7 +323,33 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
                 <Input value={taskDraft} onChange={e => setTaskDraft(e.target.value)} placeholder="Add a next task…" className="h-8 text-sm"
                   onKeyDown={e => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); addTask() } }} />
                 <div className="flex gap-2">
-                  <Input type="date" value={taskDue} onChange={e => setTaskDue(e.target.value)} className="h-8 text-xs flex-1" aria-label="Due date (optional)" />
+                  {/* The app's picker, not a native date field: Edge shows today in an empty one, which looks set but isn't */}
+                  <Popover open={dueOpen} onOpenChange={setDueOpen}>
+                    <PopoverTrigger asChild>
+                      <Button type="button" variant="outline" size="sm" className="h-8 flex-1 justify-start font-normal text-xs px-2.5">
+                        <CalendarIcon className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                        {taskDue ? fmtDate(taskDue) : <span className="text-muted-foreground">No due date</span>}
+                        {taskDue && (
+                          <span role="button" aria-label="Clear due date" className="ml-auto text-muted-foreground hover:text-foreground"
+                            onClick={e => { e.stopPropagation(); setTaskDue('') }}>
+                            <X className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={taskDue ? new Date(taskDue + 'T12:00:00') : undefined}
+                        onSelect={d => { setTaskDue(d ? toLocalDateString(d) : ''); setDueOpen(false) }}
+                        initialFocus
+                      />
+                      <div className="border-t px-3 py-2 flex gap-2">
+                        <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => { setTaskDue(localToday()); setDueOpen(false) }}>Today</button>
+                        <button type="button" className="text-xs text-muted-foreground hover:text-foreground flex-1 text-center" onClick={() => { setTaskDue(nextDayShortcut().date); setDueOpen(false) }}>{nextDayShortcut().label}</button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                   <Button size="sm" variant="outline" className="h-8" disabled={!taskDraft.trim()} onClick={addTask}>
                     <Plus className="h-3.5 w-3.5" /> Add task
                   </Button>
@@ -325,6 +366,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
           </Button>
           <span className="text-xs text-muted-foreground ml-2">⌘ Enter marks reviewed</span>
           <div className="ml-auto flex gap-2">
+            <SnoozeMenu onSnooze={snooze} side="top" className="h-8 px-3" />
             <Button variant="outline" size="sm" onClick={() => move(1)}>Skip</Button>
             <Button size="sm" disabled={!card || busy} onClick={markReviewed}>
               <CheckCircle2 className="h-4 w-4" /> Reviewed &amp; next <ArrowRight className="h-4 w-4" />

@@ -37,6 +37,7 @@ function rowToProject(row: Record<string, unknown>): Project {
     isArchived: !!(row.is_archived as number),
     archivedAt: (row.archived_at as string | null) ?? null,
     reviewedAt: (row.reviewed_at as string | null) ?? null,
+    snoozedUntil: (row.snoozed_until as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -204,6 +205,11 @@ export async function markProjectReviewed(id: number): Promise<void> {
 /** Puts back an earlier reviewed_at (undo of markProjectReviewed). */
 export async function restoreProjectReviewed(id: number, reviewedAt: string | null): Promise<void> {
   await run(`UPDATE projects SET reviewed_at = ? WHERE id = ?`, [reviewedAt, id])
+}
+
+/** Snoozes the project on the Dashboard until a local date ('9999-12-31' = on hold), or wakes it (null). */
+export async function setProjectSnooze(id: number, until: string | null): Promise<void> {
+  await run(`UPDATE projects SET snoozed_until = ? WHERE id = ?`, [until, id])
 }
 
 /** Moves the project — with its tasks and work log entries — to the Trash. */

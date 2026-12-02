@@ -1,10 +1,10 @@
 import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, Bookmark, X as XIcon, ClipboardCheck } from 'lucide-react'
+import { Clock, Bookmark, X as XIcon, ClipboardCheck, BellOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSearch } from '@/contexts/SearchContext'
-import { getAllProjects, markProjectReviewed, restoreProjectReviewed, updateProject } from '@/db/projects'
+import { getAllProjects, markProjectReviewed, restoreProjectReviewed, setProjectSnooze, updateProject } from '@/db/projects'
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import { getAllTasks } from '@/db/tasks'
 import { getAllWorkLogEntries } from '@/db/workLog'
@@ -26,7 +26,7 @@ import { ReviewSession } from '@/components/dashboard/ReviewSession'
 import { RagPicker, StatusCommentEdit } from '@/components/dashboard/InlineEdits'
 import {
   buildReviewRows, byAttention, indexActivity, loadReviewCycleDays,
-  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, type ProjectReviewRow,
+  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, snoozeLabel, type ProjectReviewRow,
 } from '@/lib/projectReview'
 
 type DashboardTab = 'attention' | 'all'
@@ -269,7 +269,9 @@ export default function ReportingView() {
     [projects, allTasks, allWorkLog, cycleDays, now],
   )
   const reviewRowById = useMemo(() => new Map(reviewRows.map(r => [r.project.id, r])), [reviewRows])
-  const reviewedCount = reviewRows.filter(r => !r.reviewDue).length
+  // Snoozed projects don't count toward the cycle either way
+  const reviewableCount = reviewRows.filter(r => !r.snoozed).length
+  const reviewedCount = reviewRows.filter(r => !r.snoozed && !r.reviewDue).length
 
   // ── Filtered + sorted list ───────────────────────────────────────────────────
 
@@ -346,7 +348,11 @@ export default function ReportingView() {
     () => sorted.map(p => reviewRowById.get(p.id)).filter((r): r is ProjectReviewRow => !!r),
     [sorted, reviewRowById],
   )
-  const attentionRows = useMemo(() => filteredRows.filter(r => r.reasons.length > 0).sort(byAttention), [filteredRows])
+  const attentionRows = useMemo(() => filteredRows.filter(r => !r.snoozed && r.reasons.length > 0).sort(byAttention), [filteredRows])
+  const snoozedRows = useMemo(
+    () => filteredRows.filter(r => r.snoozed).sort((a, b) => a.project.snoozedUntil!.localeCompare(b.project.snoozedUntil!)),
+    [filteredRows],
+  )
   const dueInView = filteredRows.filter(r => r.reviewDue).length
 
   const startReview = (rows: ProjectReviewRow[], scopeLabel: string) =>
@@ -376,6 +382,22 @@ export default function ReportingView() {
         })
       })
       .catch(err => toast.error(`Could not mark it reviewed: ${err instanceof Error ? err.message : String(err)}`))
+  }
+
+  /** Snooze until a date (or on hold), or wake with null; Undo puts back what it was. */
+  const snooze = (p: Project, until: string | null) => {
+    const previous = p.snoozedUntil
+    const apply = (value: string | null) =>
+      patchData(d => ({ ...d, projects: d.projects.map(x => x.id === p.id ? { ...x, snoozedUntil: value } : x) }))
+    apply(until)
+    setProjectSnooze(p.id, until)
+      .then(() => toast.success(until ? `${snoozeLabel(until)}: ${p.workItem}` : `Woken: ${p.workItem}`, {
+        action: { label: 'Undo', onClick: () => { apply(previous); setProjectSnooze(p.id, previous).catch(() => load()) } },
+      }))
+      .catch(err => {
+        toast.error(`Could not snooze: ${err instanceof Error ? err.message : String(err)}`)
+        load()
+      })
   }
 
   // ── Metrics (single pass) ────────────────────────────────────────────────────
@@ -625,7 +647,7 @@ export default function ReportingView() {
         <div className="mr-2">
           <h1 className="text-lg font-semibold leading-tight">Dashboard</h1>
           <p className="text-xs text-muted-foreground">
-            {sorted.length} of {projects.length} projects · {reviewedCount}/{projects.length} reviewed
+            {sorted.length} of {projects.length} projects · {reviewedCount}/{reviewableCount} reviewed
           </p>
         </div>
 
@@ -1079,12 +1101,14 @@ export default function ReportingView() {
           />
           <AttentionList
             rows={attentionRows}
-            clearCount={filteredRows.length - attentionRows.length}
+            snoozedRows={snoozedRows}
+            clearCount={filteredRows.length - attentionRows.length - snoozedRows.length}
             productAreas={productAreas}
             now={now}
             onOpen={id => navigate(`/projects/${id}`)}
             onUpdate={updateInline}
             onMarkReviewed={markReviewed}
+            onSnooze={snooze}
           />
         </div>
       )}
@@ -1163,6 +1187,9 @@ export default function ReportingView() {
                   {/* Work Item */}
                   <td className="pl-5 pr-3 py-1 font-medium">
                     <span className="text-primary underline-offset-2 hover:underline">{p.workItem}</span>
+                    {reviewRowById.get(p.id)?.snoozed && (
+                      <span title={snoozeLabel(p.snoozedUntil!)}><BellOff className="inline h-3 w-3 ml-1.5 text-muted-foreground align-baseline" /></span>
+                    )}
                   </td>
 
                   {/* Product Area */}

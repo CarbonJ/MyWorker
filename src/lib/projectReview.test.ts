@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Project, Task, WorkLogEntry } from '@/types'
-import { attentionReasons, attentionScore, indexActivity, isReviewDue, reasonLabel } from './projectReview'
+import { attentionReasons, attentionScore, buildReviewRows, indexActivity, isReviewDue, ON_HOLD, reasonLabel } from './projectReview'
 
 const NOW = Date.UTC(2026, 11, 1, 12) // 2026-12-01 12:00 UTC
 const TODAY = '2026-12-01'
@@ -8,7 +8,7 @@ const TODAY = '2026-12-01'
 const project = (over: Partial<Project> = {}): Project => ({
   id: 1, workItem: 'P', workDescription: '', ragStatus: 'Green', priorityId: null, latestStatus: '',
   productAreaId: null, statusId: null, stakeholders: [], tags: [], dueDate: null, isArchived: false,
-  archivedAt: null, reviewedAt: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
+  archivedAt: null, reviewedAt: null, snoozedUntil: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
 })
 const task = (over: Partial<Task> = {}): Task => ({
   id: 1, projectId: 1, productAreaId: null, title: 'T', description: '', notes: '', status: 'open', priorityId: null,
@@ -59,5 +59,22 @@ describe('review cycle', () => {
     expect(isReviewDue(null, 7, NOW)).toBe(true)
     expect(isReviewDue('2026-11-28 09:00:00', 7, NOW)).toBe(false)
     expect(isReviewDue('2026-11-24 09:00:00', 7, NOW)).toBe(true)
+  })
+})
+
+describe('snooze', () => {
+  const rows = (p: Project) => buildReviewRows([p], indexActivity([], []), 7, TODAY, NOW)[0]
+
+  it('hides a project until its wake date, then it is back', () => {
+    expect(rows(project({ snoozedUntil: '2026-12-08' }))).toMatchObject({ snoozed: true, reviewDue: false })
+    expect(rows(project({ snoozedUntil: TODAY }))).toMatchObject({ snoozed: false, reviewDue: true })
+  })
+
+  it('keeps an on-hold project out with no end date', () => {
+    expect(rows(project({ snoozedUntil: ON_HOLD }))).toMatchObject({ snoozed: true, reviewDue: false })
+  })
+
+  it('still records why it would need attention, for when it wakes', () => {
+    expect(rows(project({ snoozedUntil: ON_HOLD })).reasons.map(r => r.kind)).toEqual(['stale', 'no_open_tasks'])
   })
 })

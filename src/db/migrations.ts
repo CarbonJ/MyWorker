@@ -761,6 +761,15 @@ const migrations: Migration[] = [
       ALTER TABLE projects ADD COLUMN reviewed_at TEXT;
     `,
   },
+  {
+    version: 31,
+    up: `
+      -- Snoozed until this local date (YYYY-MM-DD; '9999-12-31' = on hold): the Dashboard
+      -- doesn't flag it or ask for its review until then. Not an edit, so not in the
+      -- updated_at trigger's column list.
+      ALTER TABLE projects ADD COLUMN snoozed_until TEXT;
+    `,
+  },
 ]
 
 export async function runMigrations(handle: DbHandle): Promise<void> {

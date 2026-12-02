@@ -125,22 +125,38 @@ export function reasonTone(r: AttentionReason): 'red' | 'amber' {
   return r.kind === 'overdue' || r.kind === 'overdue_tasks' ? 'red' : 'amber'
 }
 
+/** snoozed_until for "on hold": snoozed with no wake date. */
+export const ON_HOLD = '9999-12-31'
+
+/** Snoozed projects aren't flagged or due for review until their wake date. */
+export function isSnoozed(p: Project, today: string): boolean {
+  return !!p.snoozedUntil && p.snoozedUntil > today
+}
+
+export function snoozeLabel(until: string): string {
+  return until === ON_HOLD ? 'On hold' : `Snoozed until ${fmtDate(until)}`
+}
+
 export interface ProjectReviewRow {
   project: Project
   reasons: AttentionReason[]
   score: number
   reviewDue: boolean
+  /** Hidden from Needs attention and the review queue until it wakes */
+  snoozed: boolean
   lastLog: WorkLogEntry | undefined
 }
 
 export function buildReviewRows(projects: Project[], activity: ProjectActivity, cycleDays: number, today: string, now: number): ProjectReviewRow[] {
   return projects.map(project => {
     const reasons = attentionReasons(project, activity, today, now)
+    const snoozed = isSnoozed(project, today)
     return {
       project,
       reasons,
       score: attentionScore(reasons, project.ragStatus),
-      reviewDue: isReviewDue(project.reviewedAt, cycleDays, now),
+      reviewDue: !snoozed && isReviewDue(project.reviewedAt, cycleDays, now),
+      snoozed,
       lastLog: activity.lastLog.get(project.id),
     }
   })

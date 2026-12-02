@@ -2,20 +2,24 @@
  * AttentionList — the Dashboard's "Needs attention" view: projects with a
  * concrete reason to look at them, most urgent first, each with why. Status
  * comment and RAG are editable in place; "Mark reviewed" counts toward the
- * review cycle without opening the full review.
+ * review cycle without opening the full review. Snoozed projects are listed
+ * apart, below, until they wake.
  */
 
-import { Check } from 'lucide-react'
+import { useState } from 'react'
+import { BellOff, Check, ChevronRight } from 'lucide-react'
 import type { DropdownOption, Project, RagStatus } from '@/types'
 import type { ProjectReviewRow } from '@/lib/projectReview'
-import { daysSince, reasonLabel, reasonTone } from '@/lib/projectReview'
-import { RagPicker, StatusCommentEdit } from './InlineEdits'
+import { daysSince, reasonLabel, reasonTone, snoozeLabel } from '@/lib/projectReview'
+import { RagPicker, SnoozeMenu, StatusCommentEdit } from './InlineEdits'
 import { ReasonChip } from './ReviewSession'
 import { fmtDate } from '@/lib/utils'
 
-export function AttentionList({ rows, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed }: {
+export function AttentionList({ rows, snoozedRows, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
   /** Rows with at least one reason, already in order */
   rows: ProjectReviewRow[]
+  /** Snoozed projects (after filters), listed apart */
+  snoozedRows: ProjectReviewRow[]
   /** Projects (after filters) with nothing to flag */
   clearCount: number
   productAreas: DropdownOption[]
@@ -24,76 +28,110 @@ export function AttentionList({ rows, clearCount, productAreas, now, onOpen, onU
   onOpen: (id: number) => void
   onUpdate: (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus }) => void
   onMarkReviewed: (p: Project) => void
+  /** Snooze until a date, or wake (null) */
+  onSnooze: (p: Project, until: string | null) => void
 }) {
-  if (rows.length === 0) {
-    return (
-      <p className="py-10 text-center text-sm text-muted-foreground">
-        Nothing needs attention{clearCount > 0 ? ` — all ${clearCount} project${clearCount === 1 ? ' is' : 's are'} on track` : ''}.
-      </p>
-    )
-  }
+  const [showSnoozed, setShowSnoozed] = useState(false)
 
   return (
     <div className="space-y-1">
-      <div className="divide-y border rounded-lg bg-background">
-        {rows.map(({ project: p, reasons, reviewDue, lastLog }) => (
-          <div key={p.id} className="grid grid-cols-[minmax(180px,1.1fr)_minmax(200px,1.4fr)_minmax(160px,1fr)_auto] gap-4 px-3 py-2 items-start hover:bg-accent/30">
-            {/* Project and why it's here */}
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2 min-w-0">
-                <RagPicker value={p.ragStatus} onChange={rag => onUpdate(p, { ragStatus: rag })} />
-                <button type="button" onClick={() => onOpen(p.id)}
-                  className="text-sm font-medium text-primary hover:underline underline-offset-2 truncate text-left">
-                  {p.workItem}
-                </button>
-              </div>
-              <div className="flex gap-1 flex-wrap">
-                {reasons.map(r => <ReasonChip key={r.kind} label={reasonLabel(r)} tone={reasonTone(r)} />)}
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {productAreas.find(a => a.id === p.productAreaId)?.label ?? 'No area'}
-              </p>
-            </div>
-
-            {/* Status comment, editable */}
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-0.5">Status</p>
-              <StatusCommentEdit value={p.latestStatus} onSave={text => onUpdate(p, { latestStatus: text })} />
-            </div>
-
-            {/* Latest work log line */}
-            <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-0.5">Last update</p>
-              {lastLog ? (
-                <p className="text-xs text-muted-foreground line-clamp-2">
-                  <span className="font-medium mr-1.5">{fmtDate(lastLog.createdAt.slice(0, 10))}</span>{lastLog.note}
+      {rows.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Nothing needs attention{clearCount > 0 ? ` — all ${clearCount} project${clearCount === 1 ? ' is' : 's are'} on track` : ''}.
+        </p>
+      ) : (
+        <div className="divide-y border rounded-lg bg-background">
+          {rows.map(({ project: p, reasons, reviewDue, lastLog }) => (
+            <div key={p.id} className="grid grid-cols-[minmax(180px,1.1fr)_minmax(200px,1.4fr)_minmax(160px,1fr)_auto] gap-4 px-3 py-2 items-start hover:bg-accent/30">
+              {/* Project and why it's here */}
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  <RagPicker value={p.ragStatus} onChange={rag => onUpdate(p, { ragStatus: rag })} />
+                  <button type="button" onClick={() => onOpen(p.id)}
+                    className="text-sm font-medium text-primary hover:underline underline-offset-2 truncate text-left">
+                    {p.workItem}
+                  </button>
+                </div>
+                <div className="flex gap-1 flex-wrap">
+                  {reasons.map(r => <ReasonChip key={r.kind} label={reasonLabel(r)} tone={reasonTone(r)} />)}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {productAreas.find(a => a.id === p.productAreaId)?.label ?? 'No area'}
                 </p>
-              ) : <p className="text-xs text-muted-foreground/60 italic">None</p>}
-            </div>
+              </div>
 
-            {/* Review state */}
-            <div className="flex flex-col items-end gap-1 pt-0.5 w-28">
-              {reviewDue ? (
-                <button type="button" onClick={() => onMarkReviewed(p)}
-                  className="inline-flex items-center gap-1 h-6 px-2 rounded-md border text-xs hover:bg-accent transition-colors">
-                  <Check className="h-3.5 w-3.5" /> Mark reviewed
-                </button>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-xs text-green-700 dark:text-green-400">
-                  <Check className="h-3.5 w-3.5" /> Reviewed
+              {/* Status comment, editable */}
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-0.5">Status</p>
+                <StatusCommentEdit value={p.latestStatus} onSave={text => onUpdate(p, { latestStatus: text })} />
+              </div>
+
+              {/* Latest work log line */}
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-0.5">Last update</p>
+                {lastLog ? (
+                  <p className="text-xs text-muted-foreground line-clamp-2">
+                    <span className="font-medium mr-1.5">{fmtDate(lastLog.createdAt.slice(0, 10))}</span>{lastLog.note}
+                  </p>
+                ) : <p className="text-xs text-muted-foreground/60 italic">None</p>}
+              </div>
+
+              {/* Review state */}
+              <div className="flex flex-col items-end gap-1 pt-0.5 shrink-0">
+                {reviewDue ? (
+                  <button type="button" onClick={() => onMarkReviewed(p)}
+                    className="inline-flex items-center gap-1 h-6 px-2 rounded-md border text-xs whitespace-nowrap hover:bg-accent transition-colors">
+                    <Check className="h-3.5 w-3.5" /> Mark reviewed
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-green-700 dark:text-green-400">
+                    <Check className="h-3.5 w-3.5" /> Reviewed
+                  </span>
+                )}
+                <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {p.reviewedAt ? `last ${daysSince(p.reviewedAt, now)}d ago` : 'never reviewed'}
                 </span>
-              )}
-              <span className="text-[10px] text-muted-foreground">
-                {p.reviewedAt ? `last ${daysSince(p.reviewedAt, now)}d ago` : 'never reviewed'}
-              </span>
+                <SnoozeMenu onSnooze={until => onSnooze(p, until)} className="-mr-2" />
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-      {clearCount > 0 && (
+          ))}
+        </div>
+      )}
+      {rows.length > 0 && clearCount > 0 && (
         <p className="text-xs text-muted-foreground px-1 pt-1">
           {clearCount} other project{clearCount === 1 ? '' : 's'} on track — see All projects.
         </p>
+      )}
+
+      {/* Snoozed: out of the way, but never out of sight */}
+      {snoozedRows.length > 0 && (
+        <div className="pt-3">
+          <button type="button" onClick={() => setShowSnoozed(v => !v)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <ChevronRight className={`h-3.5 w-3.5 transition-transform ${showSnoozed ? 'rotate-90' : ''}`} />
+            <BellOff className="h-3.5 w-3.5" /> Snoozed ({snoozedRows.length})
+          </button>
+          {showSnoozed && (
+            <ul className="mt-1.5 divide-y border rounded-lg bg-background">
+              {snoozedRows.map(({ project: p, reasons }) => (
+                <li key={p.id} className="flex items-center gap-3 px-3 py-1.5">
+                  <button type="button" onClick={() => onOpen(p.id)}
+                    className="text-sm text-primary hover:underline underline-offset-2 truncate text-left min-w-0">
+                    {p.workItem}
+                  </button>
+                  <span className="text-xs text-muted-foreground whitespace-nowrap">{snoozeLabel(p.snoozedUntil!)}</span>
+                  {reasons.length > 0 && (
+                    <span className="text-[11px] text-muted-foreground/80 truncate">· {reasons.map(reasonLabel).join(', ')}</span>
+                  )}
+                  <button type="button" onClick={() => onSnooze(p, null)}
+                    className="ml-auto h-6 px-2 rounded-md border text-xs whitespace-nowrap hover:bg-accent transition-colors">
+                    Wake now
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   )
