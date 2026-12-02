@@ -780,6 +780,27 @@ const migrations: Migration[] = [
   },
 ]
 
+/**
+ * Columns added by recent migrations, checked after every run. A trial build
+ * can number its migrations differently from the release that follows it, so a
+ * database can be at a version without having that version's column; any
+ * missing column is added here.
+ */
+const REQUIRED_COLUMNS: { table: string; column: string; definition: string }[] = [
+  { table: 'projects', column: 'reviewed_at', definition: 'TEXT' },
+  { table: 'projects', column: 'snoozed_until', definition: 'TEXT' },
+  { table: 'dropdown_options', column: 'is_hold', definition: 'INTEGER NOT NULL DEFAULT 0' },
+]
+
+async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
+  for (const { table, column, definition } of REQUIRED_COLUMNS) {
+    const cols = await exec(sqlite, db, `PRAGMA table_info(${table});`)
+    if (cols.some(c => c.name === column)) continue
+    console.warn(`[MyWorker] Adding missing column ${table}.${column}`)
+    await exec(sqlite, db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`)
+  }
+}
+
 export async function runMigrations(handle: DbHandle): Promise<void> {
   const { sqlite, db } = handle
 
@@ -825,6 +846,7 @@ export async function runMigrations(handle: DbHandle): Promise<void> {
       await exec(sqlite, db, 'PRAGMA foreign_keys = ON;')
     }
   }
+  await ensureColumns(handle)
 
   // One-time data migration: seed contacts table from unique stakeholder names
   // stored across all projects. Runs after schema migrations so the contacts
