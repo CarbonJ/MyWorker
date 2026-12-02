@@ -808,6 +808,8 @@ const REQUIRED_COLUMNS: { table: string; column: string; definition: string }[] 
   { table: 'projects', column: 'reviewed_at', definition: 'TEXT' },
   { table: 'projects', column: 'snoozed_until', definition: 'TEXT' },
   { table: 'dropdown_options', column: 'is_hold', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'tasks', column: 'waiting_on', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'tasks', column: 'follow_up_date', definition: 'TEXT' },
 ]
 
 async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
