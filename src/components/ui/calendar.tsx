@@ -4,10 +4,13 @@ import { cn } from '@/lib/utils'
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
-function Calendar({ className, classNames, showOutsideDays = true, ...props }: CalendarProps) {
+// fixedWeeks: always six rows, so the picker keeps one height from month to month
+// and the prev/next buttons don't move under the pointer.
+function Calendar({ className, classNames, showOutsideDays = true, fixedWeeks = true, ...props }: CalendarProps) {
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      fixedWeeks={fixedWeeks}
       className={cn('p-3 w-[17rem]', className)}
       classNames={{
         months: 'flex flex-col sm:flex-row gap-2',

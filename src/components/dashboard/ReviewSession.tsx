@@ -24,6 +24,7 @@ import { attentionReasons, daysSince, indexActivity, reasonLabel, reasonTone, sn
 import { pillClass, dotOnPillClass } from '@/lib/colors'
 import { cn, dueDateTextClass, fmtDate, localToday } from '@/lib/utils'
 import { WaitingChip } from '@/components/WaitingChip'
+import { WikiLinkContent } from '@/components/WikiLinkContent'
 
 interface Card {
   project: Project
@@ -285,11 +286,11 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
                 {card.logs.length === 0
                   ? <p className="text-xs text-muted-foreground italic">No entries yet.</p>
                   : (
-                    <ul className="space-y-2">
+                    <ul className="space-y-3">
                       {card.logs.slice(0, 4).map(e => (
                         <li key={e.id} className="text-sm">
-                          <span className="text-xs font-medium text-muted-foreground mr-2">{fmtDate(e.createdAt.slice(0, 10))}</span>
-                          <span className="whitespace-pre-line line-clamp-4">{e.note}</span>
+                          <p className="text-xs font-medium text-muted-foreground">{fmtDate(e.createdAt.slice(0, 10))}</p>
+                          <WikiLinkContent>{e.note}</WikiLinkContent>
                         </li>
                       ))}
                     </ul>
