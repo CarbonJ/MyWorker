@@ -40,6 +40,9 @@ This runs the tests, builds the app into `dist/`, and zips it as
    ```
    (On Windows, `python` instead of `python3` if that is how Python is installed.)
 3. Open **http://localhost:3000** in Chrome or Edge and wait for the app to load.
+   On a first install you can save it as an app — in Edge: **⋯ → Apps → Install
+   this site as an app** — so it opens in its own window from the Start menu or
+   Dock. The app window shares the same data as the browser tab.
 4. Stop the server (`Ctrl+C`).
 
 The app installs itself as an offline web app on that first load, so from then on

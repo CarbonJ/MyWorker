@@ -60,7 +60,8 @@ export default function Settings() {
     setMirrorBusy(true)
     try {
       const result = await updateMarkdownMirrorNow()
-      if (result) toast.success(`Markdown copy updated (${result.written} of ${result.files} files changed)`)
+      if (result?.failed) toast.warning(`Markdown copy updated, but ${result.failed} file${result.failed === 1 ? '' : 's'} couldn't be written (see the browser console)`)
+      else if (result) toast.success(`Markdown copy updated (${result.written} of ${result.files} files changed)`)
     } catch (err) {
       toast.error(`Couldn't update the markdown copy: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
@@ -855,7 +856,7 @@ export default function Settings() {
                   as readable .md files in the <span className="font-mono">{MIRROR_FOLDER}</span> folder — projects with their
                   tasks and work log, notes, contacts and journal — so your data can be read without the app (it opens as an
                   Obsidian vault). It's overwritten each day, so edit in MyWorker, not there.{' '}
-                  {mirror ? `Last updated ${new Date(`${mirror.date}T12:00:00`).toLocaleDateString()}, ${mirror.files} files.` : 'Not written yet.'}{' '}
+                  {mirror ? `Last updated ${new Date(`${mirror.date}T12:00:00`).toLocaleDateString()}, ${mirror.files} files${mirror.failed ? `, ${mirror.failed} couldn't be written` : ''}.` : 'Not written yet.'}{' '}
                   <button type="button" disabled={mirrorBusy} onClick={updateMirror}
                     className="text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50">
                     {mirrorBusy ? 'Updating…' : 'Update now'}

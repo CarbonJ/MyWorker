@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command'
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { askConfirm } from '@/lib/confirm'
+import { isWebUrl, normalizeUrl } from '@/lib/utils'
 import { tagKey, tagLabel, uniqueTags } from '@/lib/tags'
 
 interface FormState {
@@ -442,9 +443,9 @@ export default function ContactsPage() {
                                 : <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
                               }
                               <span className="text-sm font-medium truncate">{contact.name}</span>
-                              {contact.whosWho && (
+                              {isWebUrl(normalizeUrl(contact.whosWho)) && (
                                 <a
-                                  href={contact.whosWho}
+                                  href={normalizeUrl(contact.whosWho)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title="Who's Who profile"

@@ -104,4 +104,10 @@ describe('mirror file names', () => {
     expect(mirrorFileName('.hidden...')).toBe('hidden')
     expect(mirrorFileName('   ')).toBe('Untitled')
   })
+
+  it('avoids names Windows reserves for devices', () => {
+    expect(mirrorFileName('Con')).toBe('Con_')
+    expect(mirrorFileName('com1')).toBe('com1_')
+    expect(mirrorFileName('Console')).toBe('Console')
+  })
 })

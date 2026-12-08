@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTags, stringifyTags, findHashtags, extractHashtags, replaceHashtag, replaceInTagList, isHashtagName, isHexColour, looseTagKey, groupSimilarTags, normalizeTagName, tagLabel, tagKey, hasSpaces, uniqueTags } from './tags'
+import { parseTags, stringifyTags, findHashtags, extractHashtags, replaceHashtag, replaceInTagList, isHashtagName, isHexColour, looseTagKey, groupSimilarTags, normalizeTagName, tagLabel, tagKey, needsTidying, uniqueTags } from './tags'
 
 describe('parseTags', () => {
   it('parses a JSON array', () => {
@@ -50,9 +50,19 @@ describe('tags with spaces', () => {
     expect(tagKey('Risk Committee')).not.toBe(tagKey('RiskCommittee'))
   })
 
-  it('spots tags still stored with spaces', () => {
-    expect(hasSpaces('Risk Committee')).toBe(true)
-    expect(hasSpaces('Risk-Committee')).toBe(false)
+  it('spots tags not yet in their stored form', () => {
+    expect(needsTidying('Risk Committee')).toBe(true)
+    expect(needsTidying('Q4---2025')).toBe(true)
+    expect(needsTidying('Risk-Committee')).toBe(false)
+  })
+
+  it('saves back unchanged after being shown', () => {
+    for (const raw of ['Q4 - 2025', 'pre-', '-x', 'a--b', ' Risk  Committee ', 'follow-up']) {
+      const stored = normalizeTagName(raw)
+      expect(normalizeTagName(tagLabel(stored))).toBe(stored)
+    }
+    expect(normalizeTagName('Q4 - 2025')).toBe('Q4-2025')
+    expect(tagKey('Q4---2025')).toBe(tagKey('Q4 2025'))
   })
 
   it('matches an inline #tag to a spaced field tag', () => {

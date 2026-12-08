@@ -55,7 +55,10 @@ export function mirrorFileName(name: string): string {
     .trim()
     .replace(/^\.+/, '')
     .replace(/[. ]+$/, '')
-  return cleaned.slice(0, 120) || 'Untitled'
+    .slice(0, 120)
+  // Windows reserves these device names for any extension ("Con.md" can't be created)
+  if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned)) return `${cleaned}_`
+  return cleaned || 'Untitled'
 }
 
 /** "2026-11-24 14:03:00" (UTC, as SQLite stores it) → local "2026-11-24 14:03". */

@@ -311,9 +311,9 @@ export default function DataHealthPage() {
           </ul>
         </Section>
 
-        {/* ── Tags with spaces ── */}
-        <Section icon={ENTITY_ICONS.tag} title="Tags with spaces" count={report.spacedTags.length}
-          hint="Tags are now stored with hyphens for spaces, so the same tag works in a tag field and inline as #tag. They are still shown with spaces. Converting changes only tag fields; dates are kept."
+        {/* ── Tags to tidy ── */}
+        <Section icon={ENTITY_ICONS.tag} title="Tags to tidy" count={report.spacedTags.length}
+          hint="Tags are stored with one hyphen for each space, so the same tag works in a tag field and inline as #tag; they are still shown with spaces. These tag-field values have spaces or doubled hyphens. Converting changes only tag fields; dates are kept."
           actions={
             <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy}
               onClick={() => fix(hyphenateSpacedTags, `Converted ${plural(report.spacedTags.length, 'tag')}`)}>

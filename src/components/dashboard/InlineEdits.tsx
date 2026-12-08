@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { RAG_OPTIONS } from '@/lib/colors'
 import { ON_HOLD } from '@/lib/projectReview'
 import { cn, localToday, toLocalDateString } from '@/lib/utils'
+import { addDays } from '@/lib/calendarLoad'
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
@@ -91,7 +92,7 @@ export function StatusCommentEdit({ value, onSave, className, display }: {
   )
 }
 
-const inDays = (n: number) => toLocalDateString(new Date(Date.now() + n * 86_400_000))
+const inDays = (n: number) => addDays(localToday(), n)
 
 /**
  * Snooze a project on the Dashboard: it leaves Needs attention and the review

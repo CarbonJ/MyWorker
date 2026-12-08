@@ -34,9 +34,13 @@ export function stringifyTags(tags: string[]): string {
 // works in a tag field and inline as #Risk-Committee, and is shown with spaces
 // ("Risk Committee"). "Risk Committee" and "risk-committee" are one tag.
 
-/** Stored form of a tag name: trimmed, runs of whitespace become one hyphen. */
+/**
+ * Stored form of a tag name: any run of spaces and hyphens becomes one hyphen,
+ * with none at either end ("Q4 - 2025" → "Q4-2025"). This is exactly what
+ * tagLabel() reverses, so a tag shown and saved again never changes.
+ */
 export function normalizeTagName(name: string): string {
-  return name.trim().replace(/\s+/g, '-')
+  return name.replace(/[\s-]+/g, '-').replace(/^-|-$/g, '')
 }
 
 /** How a tag name is shown: hyphens read as spaces ("Risk-Committee" → "Risk Committee"). */
@@ -51,9 +55,9 @@ export function uniqueTags(names: Iterable<string>): string[] {
   return [...byKey.values()].sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), undefined, { sensitivity: 'base' }))
 }
 
-/** True when a stored tag name still contains spaces (written before tags were hyphenated). */
-export function hasSpaces(name: string): boolean {
-  return /\s/.test(name.trim())
+/** True when a stored tag name isn't in its stored form yet (spaces, or doubled/stray hyphens). */
+export function needsTidying(name: string): boolean {
+  return name !== normalizeTagName(name)
 }
 
 // ── Inline #hashtags ──────────────────────────────────────────────────────────

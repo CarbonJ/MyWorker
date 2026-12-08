@@ -7,9 +7,12 @@
 import { Check, Hourglass } from 'lucide-react'
 import type { Task } from '@/types'
 import { byFollowUp, followUpState } from '@/lib/waiting'
-import { cn, fmtDate, localToday, toLocalDateString } from '@/lib/utils'
+import { cn, fmtDate, localToday } from '@/lib/utils'
+import { addDays } from '@/lib/calendarLoad'
 
-const later = (days: number) => toLocalDateString(new Date(Date.now() + days * 86_400_000))
+/** Push a follow-up from its current date, or from today once that has passed — never earlier. */
+const pushed = (t: Task, days: number, today: string) =>
+  addDays(t.followUpDate && t.followUpDate > today ? t.followUpDate : today, days)
 
 export function WaitingList({ tasks, whereLabel, onOpen, onUpdate }: {
   /** Open tasks that are waiting on someone */
@@ -49,9 +52,9 @@ export function WaitingList({ tasks, whereLabel, onOpen, onUpdate }: {
               </span>
               <div className="flex gap-1 shrink-0">
                 <button type="button" className={action} title="Push the follow-up 3 days"
-                  onClick={() => onUpdate(t, { followUpDate: later(3) }, 'Follow-up in 3 days')}>+3d</button>
+                  onClick={() => { const d = pushed(t, 3, today); onUpdate(t, { followUpDate: d }, `Follow-up moved to ${fmtDate(d)}`) }}>+3d</button>
                 <button type="button" className={action} title="Push the follow-up a week"
-                  onClick={() => onUpdate(t, { followUpDate: later(7) }, 'Follow-up in a week')}>+1w</button>
+                  onClick={() => { const d = pushed(t, 7, today); onUpdate(t, { followUpDate: d }, `Follow-up moved to ${fmtDate(d)}`) }}>+1w</button>
                 <button type="button" className={cn(action, 'inline-flex items-center gap-1')} title="Stop waiting (the task stays open)"
                   onClick={() => onUpdate(t, { waitingOn: '', followUpDate: null }, `No longer waiting on ${t.waitingOn}`)}>
                   <Check className="h-3.5 w-3.5" /> Got it

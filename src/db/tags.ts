@@ -15,7 +15,7 @@
 import { exec, getDb, persistToUserFolder, query } from './index'
 import {
   parseTags, stringifyTags, tagKey, extractHashtags, findHashtags,
-  replaceHashtag, replaceInTagList, normalizeTagName, hasSpaces,
+  replaceHashtag, replaceInTagList, normalizeTagName, needsTidying,
 } from '@/lib/tags'
 
 export type TagSourceType = 'project' | 'task' | 'worklog' | 'note' | 'contact' | 'journal'
@@ -252,14 +252,14 @@ export function deleteTag(name: string): Promise<number> {
   return rewriteTag(name, null)
 }
 
-/** Distinct tag-field names still written with spaces (from before tags were hyphenated). */
+/** Distinct tag-field names not yet in their stored form (spaces from before tags were hyphenated, doubled hyphens). */
 export async function findSpacedTags(): Promise<string[]> {
   const seen = new Set<string>()
   for (const src of SOURCES) {
     if (!src.tagColumn) continue
     for (const row of await query(`SELECT ${src.tagColumn} FROM ${src.table}`)) {
       for (const t of parseTags((row[src.tagColumn] as string) ?? '', src.legacyCommaTags)) {
-        if (hasSpaces(t)) seen.add(t.trim())
+        if (needsTidying(t)) seen.add(t)
       }
     }
   }

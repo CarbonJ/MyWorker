@@ -18,7 +18,7 @@ import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { RAG_ORDER, RAG_OPTIONS, pillClass, pillClassActive, dotClass, dotOnPillClass, PILL_DIMMED_CLASS } from '@/lib/colors'
 import { loadGuiSettings, buttonStyle } from '@/lib/guiSettings'
 import { useDataLoader } from '@/hooks/useDataLoader'
-import { cn, fmtDate, isOverdue, localToday } from '@/lib/utils'
+import { cn, fmtDate, isOverdue, localToday, utcNowTimestamp } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AttentionList } from '@/components/dashboard/AttentionList'
 import { AreaCoverage, type AreaKey } from '@/components/dashboard/AreaCoverage'
@@ -377,7 +377,10 @@ export default function ReportingView() {
 
   /** Status comment / RAG edited in place: show it at once, then save. */
   const updateInline = (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus; statusId?: number | null }) => {
-    patchData(d => ({ ...d, projects: d.projects.map(x => x.id === p.id ? { ...x, ...patch } : x) }))
+    // A status update also stamps the project reviewed and updated (as updateProject does in the database)
+    const changed = (Object.keys(patch) as (keyof typeof patch)[]).some(k => patch[k] !== undefined && patch[k] !== p[k])
+    const stamp = changed ? { statusUpdatedAt: utcNowTimestamp(), reviewedAt: utcNowTimestamp() } : {}
+    patchData(d => ({ ...d, projects: d.projects.map(x => x.id === p.id ? { ...x, ...patch, ...stamp } : x) }))
     updateProject({ id: p.id, ...patch })
       .then(() => {
         // A new status (waking an on-hold project) is worth confirming, with Undo

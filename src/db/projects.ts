@@ -230,15 +230,37 @@ export async function deleteProject(id: number): Promise<void> {
 }
 
 /** Renames a stakeholder across all projects. */
-export async function renameStakeholder(oldName: string, newName: string): Promise<void> {
-  const rows = await query(`SELECT id, stakeholders FROM projects WHERE stakeholders IS NOT NULL AND stakeholders != ''`)
-  for (const row of rows) {
-    const parsed = parseStakeholders(row.stakeholders as string)
-    const updated = parsed.map(s => s.name === oldName ? { ...s, name: newName } : s)
-    if (updated.some((s, i) => s.name !== parsed[i].name)) {
-      await run(`UPDATE projects SET stakeholders = ? WHERE id = ?`, [stringifyStakeholders(updated), row.id as number])
+/**
+ * A contact was renamed: rename them on projects' stakeholder lists and in
+ * tasks' "Waiting on", in one transaction. This is upkeep, not an edit, so each
+ * record's updated_at is put back (the triggers ignore writes to updated_at itself).
+ */
+export async function renameContactReferences(oldName: string, newName: string): Promise<void> {
+  const { sqlite, db } = getDb()
+  let changed = 0
+  await exec(sqlite, db, 'BEGIN')
+  try {
+    const projects = await exec(sqlite, db, `SELECT id, stakeholders, updated_at FROM projects WHERE stakeholders IS NOT NULL AND stakeholders != ''`)
+    for (const row of projects) {
+      const parsed = parseStakeholders(row.stakeholders as string)
+      const updated = parsed.map(s => s.name === oldName ? { ...s, name: newName } : s)
+      if (!updated.some((s, i) => s.name !== parsed[i].name)) continue
+      await exec(sqlite, db, `UPDATE projects SET stakeholders = ? WHERE id = ?`, [stringifyStakeholders(updated), row.id as number])
+      await exec(sqlite, db, `UPDATE projects SET updated_at = ? WHERE id = ?`, [row.updated_at as string, row.id as number])
+      changed++
     }
+    const tasks = await exec(sqlite, db, `SELECT id, updated_at FROM tasks WHERE waiting_on = ? COLLATE NOCASE`, [oldName])
+    for (const row of tasks) {
+      await exec(sqlite, db, `UPDATE tasks SET waiting_on = ? WHERE id = ?`, [newName, row.id as number])
+      await exec(sqlite, db, `UPDATE tasks SET updated_at = ? WHERE id = ?`, [row.updated_at as string, row.id as number])
+      changed++
+    }
+    await exec(sqlite, db, 'COMMIT')
+  } catch (err) {
+    await exec(sqlite, db, 'ROLLBACK')
+    throw err
   }
+  if (changed > 0) await persistToUserFolder()
 }
 
 /** Removes a stakeholder from all projects. */

@@ -38,6 +38,11 @@ export function utcTimestampToLocalDate(ts: string | null | undefined): string |
   return Number.isNaN(d.getTime()) ? null : toLocalDateString(d)
 }
 
+/** The current time as a database timestamp (UTC 'YYYY-MM-DD HH:MM:SS', like SQLite's datetime('now')). */
+export function utcNowTimestamp(): string {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ')
+}
+
 /** Today's date as YYYY-MM-DD in the user's local timezone. */
 export function localToday(): string {
   return toLocalDateString(new Date())
@@ -124,6 +129,11 @@ export function dueDateTextClass(dueDate: string | null): string {
  * A URL as typed, made usable: "example.com" → "https://example.com" and
  * "name@example.com" → "mailto:name@example.com". Anything with a scheme is kept.
  */
+/** True for an http(s) address — the only kind opened from user-entered link fields. */
+export function isWebUrl(url: string): boolean {
+  return /^https?:\/\/\S+$/i.test(url.trim())
+}
+
 export function normalizeUrl(raw: string): string {
   const url = raw.trim()
   if (!url) return ''

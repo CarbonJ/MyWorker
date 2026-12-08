@@ -34,6 +34,20 @@ export const DONE_STATUS_BACKFILL = `
       AND NOT EXISTS (SELECT 1 FROM dropdown_options WHERE type = 'project_status' AND is_done = 1);
 `
 
+// tasks.updated_at moves on any edit by the user; upkeep columns are left out.
+// Shared by migration 33 and ensureColumns(), which recreates it on a database
+// whose trigger predates the Waiting on columns.
+const TASKS_UPDATED_AT_TRIGGER = `
+      DROP TRIGGER IF EXISTS tasks_updated_at;
+      CREATE TRIGGER tasks_updated_at
+      AFTER UPDATE OF project_id, product_area_id, title, description, notes, status, owner,
+        start_date, due_date, priority_id, is_recurring, tags, pre_archive_status, waiting_on, follow_up_date
+      ON tasks
+      BEGIN
+        UPDATE tasks SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+`
+
 export const ARCHIVED_AT_BACKFILL = `
   UPDATE projects
     SET archived_at = COALESCE(
@@ -786,14 +800,7 @@ const migrations: Migration[] = [
       -- recreated with them in its column list.
       ALTER TABLE tasks ADD COLUMN waiting_on TEXT NOT NULL DEFAULT '';
       ALTER TABLE tasks ADD COLUMN follow_up_date TEXT;
-      DROP TRIGGER IF EXISTS tasks_updated_at;
-      CREATE TRIGGER tasks_updated_at
-      AFTER UPDATE OF project_id, product_area_id, title, description, notes, status, owner,
-        start_date, due_date, priority_id, is_recurring, tags, pre_archive_status, waiting_on, follow_up_date
-      ON tasks
-      BEGIN
-        UPDATE tasks SET updated_at = datetime('now') WHERE id = NEW.id;
-      END;
+      ${TASKS_UPDATED_AT_TRIGGER}
     `,
   },
   {
@@ -815,21 +822,28 @@ const migrations: Migration[] = [
  * database can be at a version without having that version's column; any
  * missing column is added here.
  */
-const REQUIRED_COLUMNS: { table: string; column: string; definition: string }[] = [
+const REQUIRED_COLUMNS: { table: string; column: string; definition: string; backfill?: string }[] = [
   { table: 'projects', column: 'reviewed_at', definition: 'TEXT' },
   { table: 'projects', column: 'snoozed_until', definition: 'TEXT' },
-  { table: 'projects', column: 'status_updated_at', definition: 'TEXT' },
+  { table: 'projects', column: 'status_updated_at', definition: 'TEXT', backfill: 'UPDATE projects SET status_updated_at = updated_at;' },
   { table: 'dropdown_options', column: 'is_hold', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'tasks', column: 'waiting_on', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'tasks', column: 'follow_up_date', definition: 'TEXT' },
 ]
 
 async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
-  for (const { table, column, definition } of REQUIRED_COLUMNS) {
+  for (const { table, column, definition, backfill } of REQUIRED_COLUMNS) {
     const cols = await exec(sqlite, db, `PRAGMA table_info(${table});`)
     if (cols.some(c => c.name === column)) continue
     console.warn(`[MyWorker] Adding missing column ${table}.${column}`)
     await exec(sqlite, db, `ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`)
+    if (backfill) await exec(sqlite, db, backfill)
+  }
+  // The column list of the tasks updated_at trigger must include the Waiting on columns
+  const trigger = await exec(sqlite, db, `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'tasks_updated_at';`)
+  if (!String(trigger[0]?.sql ?? '').includes('follow_up_date')) {
+    console.warn('[MyWorker] Recreating the tasks updated_at trigger')
+    await exec(sqlite, db, TASKS_UPDATED_AT_TRIGGER)
   }
 }
 

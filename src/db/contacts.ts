@@ -1,5 +1,5 @@
 import { query, run, insert } from './index'
-import { renameStakeholder } from './projects'
+import { renameContactReferences } from './projects'
 import { notifyLinksChanged, renameWikiLinks } from './links'
 import { moveToTrash } from './trash'
 import { parseTags, stringifyTags } from '@/lib/tags'
@@ -81,8 +81,7 @@ export async function updateContact(input: UpdateContactInput): Promise<void> {
   // A renamed contact keeps their place on projects' stakeholder lists and in [[links]]
   const newName = (input.name ?? current.name).trim()
   if (newName !== current.name) {
-    await renameStakeholder(current.name, newName)
-    await run(`UPDATE tasks SET waiting_on = ? WHERE waiting_on = ? COLLATE NOCASE`, [newName, current.name])
+    await renameContactReferences(current.name, newName)
     await renameWikiLinks(current.name, newName)
     notifyLinksChanged()
   }

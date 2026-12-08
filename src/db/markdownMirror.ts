@@ -10,7 +10,9 @@
  * user adds to the folder are never touched.
  *
  * Every folder call is time-limited, and a failure is logged, never shown: the
- * main save has already succeeded, and tomorrow's run tries again.
+ * main save has already succeeded, and tomorrow's run tries again. A file that
+ * can't be written is skipped (its old copy, if any, is kept) and counted, so
+ * one bad file never stops the rest.
  */
 
 import { getStorageFolder, onAfterFolderSave, snapshotUserData } from './index'
@@ -40,6 +42,8 @@ export interface MirrorResult {
   files: number
   written: number
   removed: number
+  /** Files that couldn't be written this run (retried on the next one) */
+  failed?: number
 }
 
 const step = <T>(p: Promise<T>, label: string) => withTimeout(p, 10_000, `Markdown copy: ${label}`)
@@ -60,6 +64,19 @@ async function folderFor(root: FileSystemDirectoryHandle, path: string, create: 
   let dir = root
   for (const part of parts) dir = await step(dir.getDirectoryHandle(part, { create }), `opening ${part}`)
   return [dir, name]
+}
+
+/** Every file under the mirror folder, as lower-case relative paths, listing each folder once. */
+async function listFiles(root: FileSystemDirectoryHandle): Promise<Set<string>> {
+  const found = new Set<string>()
+  const walk = async (dir: FileSystemDirectoryHandle, prefix: string) => {
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind === 'directory') await walk(handle as FileSystemDirectoryHandle, `${prefix}${name}/`)
+      else found.add(`${prefix}${name}`.toLowerCase())
+    }
+  }
+  await withTimeout(walk(root, ''), 60_000, 'Markdown copy: listing files')
+  return found
 }
 
 async function exists(root: FileSystemDirectoryHandle, path: string): Promise<boolean> {
@@ -86,13 +103,20 @@ async function writeText(root: FileSystemDirectoryHandle, path: string, content:
 }
 
 let running: Promise<MirrorResult | null> | null = null
+// The folder and day of the last complete run in this session, so the check after
+// every folder save needs no folder access once today's run is done
+let lastRun: { dir: FileSystemDirectoryHandle; date: string } | null = null
 
 /**
  * Bring the mirror up to date from `data` (a snapshotUserData() result).
- * Without `force` it runs at most once a day. Returns null when skipped.
+ * Without `force` it runs at most once a day. Returns null when skipped. A
+ * forced run asked for while another is going runs after it.
  */
 export function writeMarkdownMirror(dir: FileSystemDirectoryHandle, data: Record<string, unknown>, force = false): Promise<MirrorResult | null> {
-  if (running) return running
+  if (running) {
+    return force ? running.catch(() => null).then(() => writeMarkdownMirror(dir, data, true)) : running
+  }
+  if (!force && lastRun?.dir === dir && lastRun.date === localToday()) return Promise.resolve(null)
   running = run(dir, data, force).finally(() => { running = null })
   return running
 }
@@ -101,19 +125,36 @@ async function run(dir: FileSystemDirectoryHandle, data: Record<string, unknown>
   const today = localToday()
   const root = await step(dir.getDirectoryHandle(MIRROR_FOLDER, { create: true }), 'opening folder')
   const previous = await readManifest(root)
-  if (!force && previous?.date === today) return null
+  if (!force && previous?.date === today) {
+    lastRun = { dir, date: today }
+    return null
+  }
 
   const started = performance.now()
   const files = buildMarkdownMirror(data, { assetsFolder: getAssetsFolderName(), today })
   const encoder = new TextEncoder()
   const next: Record<string, number> = {}
+  // One listing instead of a lookup per file; per-file checks if listing fails
+  const present = await listFiles(root).catch(err => { console.warn('[db] Markdown copy: listing failed', err); return null })
+  const isThere = async (path: string) => present ? present.has(path.toLowerCase()) : exists(root, path)
   let written = 0
+  let failed = 0
   for (const [path, content] of files) {
     const sum = crc32(encoder.encode(content))
-    next[path] = sum
-    if (previous?.files[path] === sum && await exists(root, path)) continue
-    await writeText(root, path, content)
-    written++
+    if (previous?.files[path] === sum && await isThere(path)) {
+      next[path] = sum
+      continue
+    }
+    try {
+      await writeText(root, path, content)
+      next[path] = sum
+      written++
+    } catch (err) {
+      // Keep the old copy's entry so it isn't removed below; the changed checksum retries it next run
+      if (previous?.files[path] !== undefined) next[path] = previous.files[path]
+      failed++
+      console.warn(`[db] Markdown copy: skipped ${path}`, err)
+    }
   }
 
   // Remove what this app wrote before that no longer belongs. A path that differs
@@ -130,8 +171,9 @@ async function run(dir: FileSystemDirectoryHandle, data: Record<string, unknown>
   }
 
   await writeText(root, MANIFEST, JSON.stringify({ date: today, files: next } satisfies Manifest))
-  const result = { date: today, files: files.size, written, removed }
-  console.info(`[MyWorker] Markdown copy updated: ${written} written, ${removed} removed, ${files.size} files (${Math.round(performance.now() - started)} ms)`)
+  const result: MirrorResult = { date: today, files: files.size, written, removed, ...(failed ? { failed } : {}) }
+  lastRun = { dir, date: today }
+  console.info(`[MyWorker] Markdown copy updated: ${written} written, ${removed} removed, ${failed} skipped, ${files.size} files (${Math.round(performance.now() - started)} ms)`)
   try { localStorage.setItem(MIRROR_STATUS_KEY, JSON.stringify(result)) } catch { /* display only */ }
   window.dispatchEvent(new Event(MIRROR_EVENT))
   return result
