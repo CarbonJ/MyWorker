@@ -41,13 +41,11 @@
 ### For End Users
 
 1. Download the latest release from [GitHub Releases](https://github.com/CarbonJ/MyWorker/releases)
-2. Extract `myworker-app.zip` to a folder of your choice
-3. Run the appropriate launcher for your platform:
-   - **Windows:** Double-click `launch-myworker.bat`
-   - **macOS:** Double-click `launch-myworker.command` (or run via Terminal)
-   - **Linux:** Run `./launch-myworker.sh` from Terminal
+2. Extract `myworker-app-vX.Y.Z.zip` to a folder of your choice
+3. From that folder run `python3 -m http.server 3000 --bind 127.0.0.1`
+4. Open `http://localhost:3000` in Chrome or Edge, let it load, then stop the server
 
-The app will open in your browser at `http://localhost:3000`. On first launch, you'll be prompted to choose a folder for the database file.
+The app installs itself for offline use on that first load. On first launch, you'll be prompted to choose a folder for the data file.
 
 For detailed setup and troubleshooting, see [DEPLOY.md](./DEPLOY.md).
 

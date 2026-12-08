@@ -1,6 +1,6 @@
 # MyWorker — Deployment Guide
 
-How to package MyWorker on the dev machine and install it on any target machine.
+How to package MyWorker on the dev machine and install it on any machine.
 
 ---
 
@@ -10,130 +10,63 @@ How to package MyWorker on the dev machine and install it on any target machine.
 - Node.js + npm
 - `zip` command-line tool (built into macOS/Linux; on Windows use WSL or Git Bash)
 
-### Target machine (running the app)
-- Python 3 (or Python 2.7 as fallback) — just needs to be on the PATH
-- Google Chrome (recommended) or Microsoft Edge
-- No Node.js, no internet connection, no installation required
+### Target machine
+- Google Chrome or Microsoft Edge (the folder file needs the File System Access API)
+- Python 3, only for the few seconds it takes to install or update
+- No Node.js and no internet connection needed
 
 ---
 
 ## Step 1 — Package the app (dev machine)
 
-From the project root, run:
+From the project root:
 
 ```bash
 ./build-and-package.sh
 ```
 
-This will:
-1. Run `npm run build` to compile the app into the `dist/` folder
-2. Copy all three launcher scripts into `dist/`
-3. Zip everything into **`myworker-app.zip`**
-
-Transfer `myworker-app.zip` to the target machine via USB, OneDrive, email, etc.
+This runs the tests, builds the app into `dist/`, and zips it as
+**`myworker-app-vX.Y.Z.zip`**. The zip holds only the built app — no scripts.
 
 ---
 
-## Step 2 — Install on the target machine
+## Step 2 — Install or update on the target machine
 
-1. Create a folder for the app, e.g.:
-   - Windows: `C:\MyWorker\`
-   - macOS/Linux: `~/MyWorker/`
+1. Unzip into a folder for the app (e.g. `~/MyWorker/` or `C:\MyWorker\`). When
+   updating, unzip over the existing files.
+2. From that folder, start a local server bound to this machine only:
+   ```bash
+   python3 -m http.server 3000 --bind 127.0.0.1
+   ```
+   (On Windows, `python` instead of `python3` if that is how Python is installed.)
+3. Open **http://localhost:3000** in Chrome or Edge and wait for the app to load.
+4. Stop the server (`Ctrl+C`).
 
-2. Unzip `myworker-app.zip` into that folder.
+The app installs itself as an offline web app on that first load, so from then on
+it opens at http://localhost:3000 with no server running. Updates install the
+same way: serve the new files once, load the page, stop the server.
 
-   The folder should contain `index.html`, `assets/`, and the launcher scripts.
-
----
-
-## Step 3 — Launch the app
-
-### Windows
-Double-click **`launch-myworker.bat`**
-
-A terminal window opens, the server starts, and Chrome opens automatically at `http://localhost:3000`.
-**Keep the terminal window open** while using the app. Close it to stop the server.
-
-### macOS
-Double-click **`launch-myworker.command`**
-
-> First time only: macOS may block the file. If so, right-click → Open → Open.
-> You may also need to allow it in **System Settings → Privacy & Security**.
-
-Terminal opens, the server starts, and your default browser opens at `http://localhost:3000`.
-
-Alternatively, from Terminal:
-```bash
-chmod +x ~/MyWorker/launch-myworker.sh
-~/MyWorker/launch-myworker.sh
-```
-
-### Linux
-From a terminal:
-```bash
-chmod +x ~/MyWorker/launch-myworker.sh
-~/MyWorker/launch-myworker.sh
-```
-
-The server starts and the browser opens at `http://localhost:3000` (requires a desktop environment for auto-open).
+> **Always use the same address.** Your working data lives in the browser's
+> storage for `http://localhost:3000`. A different port, or `127.0.0.1` instead
+> of `localhost`, is a different site to the browser and starts empty.
 
 ---
 
-## Step 4 — First-time database setup
+## Step 3 — First-time setup
 
-On first launch, MyWorker will prompt you to choose a folder for the database file.
+On first launch MyWorker asks for a folder to keep its data file in.
 
-1. Click **Choose folder** when prompted
-2. Select a folder — ideally inside your **OneDrive** folder so the database syncs across machines and benefits from OneDrive's version history
-3. MyWorker creates `myworker.db` in that folder and initialises the database automatically
+1. Click **Choose folder**.
+2. Pick a folder inside **OneDrive** so the data syncs across machines and gets
+   OneDrive's version history.
+3. MyWorker writes `myworker-data.json` there after every change, plus
+   `MyWorkerAssets/` (pasted images), `MyWorkerSnapshots/` (daily copies) and
+   `MyWorkerMarkdown/` (a readable Markdown copy).
 
-> **OneDrive tip:** The database file (`myworker.db`) is the only file that holds your data. Everything else in the app folder is the application itself and can be safely replaced during updates.
+On a second machine, choose the same OneDrive folder and MyWorker loads the data
+from it.
 
----
-
-## Updating the app
-
-When a new version is available:
-
-1. On the dev machine, run `./build-and-package.sh` again
-2. Transfer the new `myworker-app.zip` to the target machine
-3. Unzip into the **same folder**, overwriting all existing app files
-   - The database file is stored separately (in your OneDrive folder) and is **never affected**
-4. Relaunch using the same launcher script
-
-Database schema changes (new features that require new columns or tables) are applied automatically on first launch — no manual steps needed.
-
----
-
-## Auto-start on login (optional)
-
-### Windows
-1. Press `Win + R`, type `shell:startup`, press Enter
-2. Create a shortcut to `launch-myworker.bat` in the Startup folder
-
-### macOS
-1. Go to **System Settings → General → Login Items**
-2. Click `+` and add `launch-myworker.command`
-
-### Linux (systemd user service)
-Create `~/.config/systemd/user/myworker.service`:
-```ini
-[Unit]
-Description=MyWorker
-
-[Service]
-WorkingDirectory=%h/MyWorker
-ExecStart=python3 -m http.server 3000
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-```
-Then run:
-```bash
-systemctl --user enable myworker
-systemctl --user start myworker
-```
+Database changes in new versions are applied automatically on first launch.
 
 ---
 
@@ -141,8 +74,7 @@ systemctl --user start myworker
 
 | Problem | Solution |
 |---------|----------|
-| `python3` not found (Windows) | Install Python from python.org — tick "Add to PATH" during install |
-| Port 3000 already in use | Edit the launcher script and change `3000` to another port (e.g. `3001`) |
-| macOS blocks `.command` file | Right-click → Open, then confirm in Privacy & Security settings |
-| Browser shows a blank page | Wait a second and refresh — the server may still be starting |
-| Database not found on relaunch | Click "Choose folder" and re-select your OneDrive folder containing `myworker.db` |
+| `python3` not found (Windows) | Install Python from python.org — tick "Add to PATH" — or use `python` |
+| Port 3000 already in use | Stop whatever is using it. Don't switch ports: a different port starts with empty storage |
+| Blank page or old version after an update | Serve the folder again, load the page, and refresh once |
+| App says it can't reach the data file | Choose the OneDrive folder again in Settings → Data |
