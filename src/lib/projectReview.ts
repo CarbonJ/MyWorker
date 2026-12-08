@@ -5,13 +5,19 @@
  * A project needs attention for concrete reasons (overdue, quiet, no next
  * task). Separately, every active project is due for review once per cycle
  * (projects.reviewed_at), which is what makes sure none is forgotten.
+ *
+ * "Quiet" means no activity: no work log entry (the app's task Started /
+ * Completed lines included), no status update (status comment, RAG or project
+ * status — projects.status_updated_at), and no task added or completed. A
+ * review on its own is not activity: a project looked at every week that never
+ * moves is still flagged.
  */
 
 import type { Project, RagStatus, Task, WorkLogEntry } from '@/types'
 import { fmtDate } from '@/lib/utils'
 import { isFollowUpDue } from '@/lib/waiting'
 
-/** No work log entry for this many days counts as quiet. */
+/** No activity for this many days counts as quiet (default; set on the Dashboard). */
 export const STALE_DAYS = 14
 /** A project due within this many days is flagged. */
 export const DUE_SOON_DAYS = 7
@@ -28,11 +34,24 @@ export function loadReviewCycleDays(): number {
   }
 }
 
+export const QUIET_DAYS_KEY = 'myworker:quiet-days'
+export const QUIET_DAYS_OPTIONS = [7, 14, 21, 30] as const
+
+export function loadQuietDays(): number {
+  try {
+    const n = Number(localStorage.getItem(QUIET_DAYS_KEY))
+    return (QUIET_DAYS_OPTIONS as readonly number[]).includes(n) ? n : STALE_DAYS
+  } catch {
+    return STALE_DAYS
+  }
+}
+
 export type AttentionReason =
   | { kind: 'overdue'; date: string }
   | { kind: 'overdue_tasks'; count: number }
   | { kind: 'follow_up'; count: number }
-  | { kind: 'stale'; days: number | null }
+  /** `last` is what the newest activity was; null when there has been none since the project was created. */
+  | { kind: 'stale'; days: number; last: ActivitySource | null }
   | { kind: 'no_open_tasks' }
   | { kind: 'due_soon'; date: string; days: number }
 
@@ -60,29 +79,73 @@ export function isReviewDue(reviewedAt: string | null, cycleDays: number, now: n
   return !reviewedAt || daysSince(reviewedAt, now) >= cycleDays
 }
 
+export type ActivitySource = 'work_log' | 'task_update' | 'status' | 'task_added' | 'task_completed'
+
+export interface Activity {
+  /** UTC timestamp of the activity */
+  at: string
+  source: ActivitySource
+}
+
 export interface ProjectActivity {
   /** Open and in-progress tasks per project */
   openTasks: Map<number, Task[]>
-  /** Newest work log entry per project */
+  /** Newest user-written work log entry per project */
   lastLog: Map<number, WorkLogEntry>
+  /** Newest work log entry or task added/completed per project (status updates are on the project) */
+  lastEvent: Map<number, Activity>
 }
 
 export function indexActivity(tasks: Task[], workLog: WorkLogEntry[]): ProjectActivity {
   const openTasks = new Map<number, Task[]>()
+  const lastEvent = new Map<number, Activity>()
+  const note = (projectId: number, at: string | null, source: ActivitySource) => {
+    if (!at || Number.isNaN(utcMs(at))) return
+    const cur = lastEvent.get(projectId)
+    if (!cur || utcMs(at) > utcMs(cur.at)) lastEvent.set(projectId, { at, source })
+  }
   for (const t of tasks) {
-    if (t.projectId === null || t.status === 'done') continue
-    openTasks.set(t.projectId, [...(openTasks.get(t.projectId) ?? []), t])
+    if (t.projectId === null) continue
+    note(t.projectId, t.createdAt, 'task_added')
+    note(t.projectId, t.completedAt, 'task_completed')
+    if (t.status !== 'done') openTasks.set(t.projectId, [...(openTasks.get(t.projectId) ?? []), t])
   }
   const lastLog = new Map<number, WorkLogEntry>()
   for (const e of workLog) {
+    note(e.projectId, e.createdAt, e.isSystem ? 'task_update' : 'work_log')
+    if (e.isSystem) continue
     const cur = lastLog.get(e.projectId)
     if (!cur || utcMs(e.createdAt) > utcMs(cur.createdAt)) lastLog.set(e.projectId, e)
   }
-  return { openTasks, lastLog }
+  return { openTasks, lastLog, lastEvent }
+}
+
+/** The project's newest activity, or null when there has been none since it was created. */
+export function lastActivity(p: Project, activity: ProjectActivity): Activity | null {
+  const event = activity.lastEvent.get(p.id) ?? null
+  if (!p.statusUpdatedAt) return event
+  return event && utcMs(event.at) > utcMs(p.statusUpdatedAt) ? event : { at: p.statusUpdatedAt, source: 'status' }
+}
+
+/** Whole days since the project's last activity (since it was created, when there has been none). */
+export function quietDays(p: Project, activity: ProjectActivity, now: number): number {
+  return daysSince(lastActivity(p, activity)?.at ?? p.createdAt, now)
+}
+
+export function activityLabel(source: ActivitySource): string {
+  switch (source) {
+    case 'work_log':       return 'work log entry'
+    case 'task_update':    return 'task update'
+    case 'status':         return 'status update'
+    case 'task_added':     return 'task added'
+    case 'task_completed': return 'task completed'
+  }
 }
 
 /** Why a project needs attention today, most serious first (empty = all clear). */
-export function attentionReasons(p: Project, activity: ProjectActivity, today: string, now: number): AttentionReason[] {
+export function attentionReasons(
+  p: Project, activity: ProjectActivity, today: string, now: number, quietAfter = STALE_DAYS,
+): AttentionReason[] {
   const reasons: AttentionReason[] = []
   if (p.dueDate && p.dueDate < today) reasons.push({ kind: 'overdue', date: p.dueDate })
 
@@ -93,13 +156,8 @@ export function attentionReasons(p: Project, activity: ProjectActivity, today: s
   const followUps = open.filter(t => isFollowUpDue(t, today)).length
   if (followUps > 0) reasons.push({ kind: 'follow_up', count: followUps })
 
-  const last = activity.lastLog.get(p.id)
-  if (last) {
-    const days = daysSince(last.createdAt, now)
-    if (days >= STALE_DAYS) reasons.push({ kind: 'stale', days })
-  } else if (daysSince(p.createdAt, now) >= STALE_DAYS) {
-    reasons.push({ kind: 'stale', days: null })
-  }
+  const days = quietDays(p, activity, now)
+  if (days >= quietAfter) reasons.push({ kind: 'stale', days, last: lastActivity(p, activity)?.source ?? null })
 
   if (open.length === 0) reasons.push({ kind: 'no_open_tasks' })
 
@@ -120,7 +178,7 @@ export function reasonLabel(r: AttentionReason): string {
     case 'overdue':       return `Overdue since ${fmtDate(r.date)}`
     case 'overdue_tasks': return `${r.count} overdue task${r.count === 1 ? '' : 's'}`
     case 'follow_up':     return `${r.count} follow-up${r.count === 1 ? '' : 's'} due`
-    case 'stale':         return r.days === null ? 'No updates yet' : `No update in ${r.days}d`
+    case 'stale':         return r.last === null ? 'No activity yet' : `No activity in ${r.days}d · last: ${activityLabel(r.last)}`
     case 'no_open_tasks': return 'No next task'
     case 'due_soon':      return r.days === 0 ? 'Due today' : `Due in ${r.days}d`
   }
@@ -162,9 +220,10 @@ export function buildReviewRows(
   projects: Project[], activity: ProjectActivity, cycleDays: number, today: string, now: number,
   /** The project status marked On hold, if any */
   holdStatusId: number | null = null,
+  quietAfter = STALE_DAYS,
 ): ProjectReviewRow[] {
   return projects.map(project => {
-    const reasons = attentionReasons(project, activity, today, now)
+    const reasons = attentionReasons(project, activity, today, now, quietAfter)
     const snoozed = isSnoozed(project, today, holdStatusId)
     const heldByStatus = holdStatusId !== null && project.statusId === holdStatusId
     return {

@@ -32,7 +32,7 @@ interface Card {
   tasks: Task[]
 }
 
-export function ReviewSession({ queue, scopeLabel, onClose, onChanged, onOpenProject, productAreas, priorities, projectStatuses }: {
+export function ReviewSession({ queue, scopeLabel, onClose, onChanged, onOpenProject, productAreas, priorities, projectStatuses, quietAfter }: {
   /** Project ids to review, in order (fixed when the review starts; the Dashboard keys a new session per start) */
   queue: number[]
   /** "All areas" or the area being reviewed */
@@ -43,6 +43,8 @@ export function ReviewSession({ queue, scopeLabel, onClose, onChanged, onOpenPro
   productAreas: DropdownOption[]
   priorities: DropdownOption[]
   projectStatuses: DropdownOption[]
+  /** Days without activity before a project counts as quiet */
+  quietAfter: number
 }) {
   const [index, setIndex] = useState(0)
   const [reviewed, setReviewed] = useState<Set<number>>(() => new Set())
@@ -104,6 +106,7 @@ export function ReviewSession({ queue, scopeLabel, onClose, onChanged, onOpenPro
             productAreas={productAreas}
             priorities={priorities}
             projectStatuses={projectStatuses}
+            quietAfter={quietAfter}
           />
         )}
       </DialogContent>
@@ -114,7 +117,7 @@ export function ReviewSession({ queue, scopeLabel, onClose, onChanged, onOpenPro
 const failed = (what: string) => (err: unknown) => toast.error(`${what}: ${err instanceof Error ? err.message : String(err)}`)
 
 /** One project in the review. Keyed by project, so every card starts fresh. */
-function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChanged, onOpenProject, productAreas, priorities, projectStatuses }: {
+function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChanged, onOpenProject, productAreas, priorities, projectStatuses, quietAfter }: {
   projectId: number
   isFirst: boolean
   flushRef: React.MutableRefObject<() => Promise<void>>
@@ -125,6 +128,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
   productAreas: DropdownOption[]
   priorities: DropdownOption[]
   projectStatuses: DropdownOption[]
+  quietAfter: number
 }) {
   const [card, setCard] = useState<Card | null>(null)
   const [statusDraft, setStatusDraft] = useState<string | null>(null)
@@ -220,7 +224,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
 
   const p = card?.project
   const openTasks = (card?.tasks ?? []).filter(t => t.status !== 'done')
-  const reasons = card ? attentionReasons(card.project, indexActivity(card.tasks, card.logs), localToday(), now) : []
+  const reasons = card ? attentionReasons(card.project, indexActivity(card.tasks, card.logs), localToday(), now, quietAfter) : []
   const area = productAreas.find(a => a.id === p?.productAreaId)
   const priority = priorities.find(o => o.id === p?.priorityId)
   const status = projectStatuses.find(o => o.id === p?.statusId)

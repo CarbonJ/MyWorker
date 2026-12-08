@@ -68,7 +68,9 @@ export function AttentionList({ rows, snoozedRows, holdStatusLabel, projectStatu
 
               {/* Status comment, editable */}
               <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-0.5">Status</p>
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground/70 mb-0.5">
+                  Status{p.statusUpdatedAt && <span className="normal-case tracking-normal"> · updated {daysSince(p.statusUpdatedAt, now)}d ago</span>}
+                </p>
                 <StatusCommentEdit value={p.latestStatus} onSave={text => onUpdate(p, { latestStatus: text })} />
               </div>
 

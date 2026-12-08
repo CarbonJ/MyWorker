@@ -43,12 +43,15 @@ export async function getWorkLogByProject(projectId: number): Promise<WorkLogEnt
 }
 
 /** Add a work log entry. Pass isSystem = true for app-generated entries
- *  (task-completion lines) so they can be filtered without matching note text. */
+ *  (task-completion lines) so they can be filtered without matching note text.
+ *  An entry you write also counts as reviewing the project (Dashboard). */
 export async function addWorkLogEntry(projectId: number, note: string, isSystem = false): Promise<number> {
-  return await insert(
+  const id = await insert(
     `INSERT INTO work_log_entries (project_id, note, is_system) VALUES (?, ?, ?)`,
     [projectId, note, isSystem ? 1 : 0],
   )
+  if (!isSystem) await run(`UPDATE projects SET reviewed_at = datetime('now') WHERE id = ?`, [projectId])
+  return id
 }
 
 /** Update the note text of an existing entry. created_at is intentionally unchanged to preserve sort order. */

@@ -29,8 +29,8 @@ import { isWaiting } from '@/lib/waiting'
 import { tagKey, tagLabel, uniqueTags } from '@/lib/tags'
 import { RagPicker, StatusCommentEdit } from '@/components/dashboard/InlineEdits'
 import {
-  buildReviewRows, byAttention, indexActivity, loadReviewCycleDays,
-  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, snoozeLabel, rowSnoozeLabel, bySnoozeEnd, type ProjectReviewRow,
+  buildReviewRows, byAttention, indexActivity, loadReviewCycleDays, loadQuietDays, quietDays, lastActivity, activityLabel,
+  REVIEW_CYCLE_KEY, REVIEW_CYCLE_OPTIONS, QUIET_DAYS_KEY, QUIET_DAYS_OPTIONS, snoozeLabel, rowSnoozeLabel, bySnoozeEnd, type ProjectReviewRow,
 } from '@/lib/projectReview'
 
 type DashboardTab = 'attention' | 'all'
@@ -89,9 +89,10 @@ function ExpandableText({ children, textKey }: { children: ReactNode; textKey: s
   )
 }
 
-function stalenessColor(days: number): string {
-  if (days < 7)  return 'text-green-600 dark:text-green-400'
-  if (days < 30) return 'text-amber-600 dark:text-amber-500'
+/** Green until the project counts as quiet, amber until twice that, then red. */
+function stalenessColor(days: number, quietAfter: number): string {
+  if (days < quietAfter)     return 'text-green-600 dark:text-green-400'
+  if (days < quietAfter * 2) return 'text-amber-600 dark:text-amber-500'
   return 'text-red-600 dark:text-red-400'
 }
 
@@ -175,6 +176,12 @@ export default function ReportingView() {
     setCycleDays(days)
     try { localStorage.setItem(REVIEW_CYCLE_KEY, String(days)) } catch { /* display only */ }
   }
+  // Days without activity before a project counts as quiet
+  const [quietAfter, setQuietAfter] = useState(loadQuietDays)
+  const changeQuietAfter = (days: number) => {
+    setQuietAfter(days)
+    try { localStorage.setItem(QUIET_DAYS_KEY, String(days)) } catch { /* display only */ }
+  }
   // The open review: its queue is fixed at the start; the key starts each one fresh
   const [review, setReview] = useState<{ key: number; queue: number[]; scopeLabel: string } | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
@@ -243,16 +250,14 @@ export default function ReportingView() {
 
   // ── Staleness map (independent of project filtering) ─────────────────────────
 
-  const stalenessMap = useMemo(() => {
-    const today = Date.now()
-    const map = new Map<number, number>()
-    for (const entry of allWorkLog) {
-      if (!map.has(entry.projectId)) {
-        map.set(entry.projectId, Math.max(0, Math.floor((today - new Date(entry.createdAt).getTime()) / 86_400_000)))
-      }
-    }
-    return map
-  }, [allWorkLog])
+  // Work log, status updates and task changes all count as activity (lib/projectReview.ts)
+  const activity = useMemo(() => indexActivity(allTasks, allWorkLog), [allTasks, allWorkLog])
+
+  // Days since each project's last activity (since it was created, when there has been none)
+  const stalenessMap = useMemo(
+    () => new Map(projects.map(p => [p.id, quietDays(p, activity, now)])),
+    [projects, activity, now],
+  )
 
   /** IDs of active (non-archived) projects — used to exclude tasks from archived projects */
   const activeProjectIds = useMemo(() => new Set(projects.map(p => p.id)), [projects])
@@ -272,8 +277,8 @@ export default function ReportingView() {
   // The project status marked On hold in Settings: projects with it count as snoozed
   const holdStatus = projectStatuses.find(s => s.isHold)
   const reviewRows = useMemo(
-    () => buildReviewRows(projects, indexActivity(allTasks, allWorkLog), cycleDays, localToday(), now, holdStatus?.id ?? null),
-    [projects, allTasks, allWorkLog, cycleDays, now, holdStatus],
+    () => buildReviewRows(projects, activity, cycleDays, localToday(), now, holdStatus?.id ?? null, quietAfter),
+    [projects, activity, cycleDays, now, holdStatus, quietAfter],
   )
   const reviewRowById = useMemo(() => new Map(reviewRows.map(r => [r.project.id, r])), [reviewRows])
   // Snoozed projects don't count toward the cycle either way
@@ -311,7 +316,7 @@ export default function ReportingView() {
         case 'red':           list = list.filter(p => p.ragStatus === 'Red'); break
         case 'amber':         list = list.filter(p => p.ragStatus === 'Amber'); break
         case 'green':         list = list.filter(p => p.ragStatus === 'Green'); break
-        case 'stale':         list = list.filter(p => (stalenessMap.get(p.id) ?? Infinity) >= 14); break
+        case 'stale':         list = list.filter(p => (stalenessMap.get(p.id) ?? Infinity) >= quietAfter); break
         case 'overdue_tasks': list = list.filter(p => overdueTaskProjectIds.has(p.id)); break
         case 'no_due_date':   list = list.filter(p => !p.dueDate); break
       }
@@ -348,7 +353,7 @@ export default function ReportingView() {
       }
       return 0
     })
-  }, [projects, sorts, ragFilters, areaFilters, priorityFilters, statusFilters, tagFilters, activeQuickFilter, query, priorities, productAreas, projectStatuses, taskCountsByProject, stalenessMap, overdueTaskProjectIds, allTasks])
+  }, [projects, sorts, ragFilters, areaFilters, priorityFilters, statusFilters, tagFilters, activeQuickFilter, query, priorities, productAreas, projectStatuses, taskCountsByProject, stalenessMap, overdueTaskProjectIds, allTasks, quietAfter])
 
   // Needs attention follows the same filters and search as the table
   const filteredRows = useMemo(
@@ -457,12 +462,8 @@ export default function ReportingView() {
     const ragCounts = { Red: 0, Amber: 0, Green: 0 }
     for (const p of ps) ragCounts[p.ragStatus]++
 
-    // Effective staleness: days since last log entry, or days since project creation if no log
-    const effectiveStaleness = (p: { id: number; createdAt: string }) =>
-      stalenessMap.get(p.id) ?? Math.max(0, Math.floor((today - new Date(p.createdAt).getTime()) / 86_400_000))
-
-    // Stale: no log in 14+ days (or no log at all and project itself is 14+ days old)
-    const staleCount = ps.filter(p => effectiveStaleness(p) >= 14).length
+    // Quiet: no activity for the chosen number of days
+    const staleCount = ps.filter(p => (stalenessMap.get(p.id) ?? 0) >= quietAfter).length
 
     // Overdue tasks
     const overdueTaskCount = scopedTasks.filter(t => t.status !== 'done' && t.projectId !== null && activeProjectIds.has(t.projectId) && isOverdue(t.dueDate)).length
@@ -561,7 +562,7 @@ export default function ReportingView() {
       activityPulse: { thisWeek: activityThisWeek, lastWeek: activityLastWeek },
       noDueDateCount,
     }
-  }, [projects, sorted, filterInsights, allWorkLog, allTasks, productAreas, priorities, stalenessMap, activeProjectIds])
+  }, [projects, sorted, filterInsights, allWorkLog, allTasks, productAreas, priorities, stalenessMap, activeProjectIds, quietAfter])
 
   // Load saved views from DB (migrate one-time from localStorage if present)
   useEffect(() => {
@@ -717,6 +718,14 @@ export default function ReportingView() {
             </SelectTrigger>
             <SelectContent position="popper">
               {REVIEW_CYCLE_OPTIONS.map(d => <SelectItem key={d} value={String(d)}>{CYCLE_LABEL[d]}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={String(quietAfter)} onValueChange={v => changeQuietAfter(Number(v))}>
+            <SelectTrigger size="sm" className="h-8 text-xs w-[124px]" title="Days without activity (work log, status update, task added or completed) before a project is flagged as quiet">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {QUIET_DAYS_OPTIONS.map(d => <SelectItem key={d} value={String(d)}>Quiet after {d}d</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
@@ -943,7 +952,7 @@ export default function ReportingView() {
               <StatCard label="Red"          value={metrics.ragCounts.Red}    valueClass="text-red-600 dark:text-red-400"   active={activeQuickFilter === 'red'}           onClick={() => toggleQuickFilter('red')} />
               <StatCard label="Amber"        value={metrics.ragCounts.Amber}  valueClass="text-amber-600 dark:text-amber-400" active={activeQuickFilter === 'amber'}         onClick={() => toggleQuickFilter('amber')} />
               <StatCard label="Green"        value={metrics.ragCounts.Green}  valueClass="text-green-600 dark:text-green-400" active={activeQuickFilter === 'green'}         onClick={() => toggleQuickFilter('green')} />
-              <StatCard label="Stale 14d+"   value={metrics.staleCount}       valueClass={metrics.staleCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'} active={activeQuickFilter === 'stale'}         onClick={() => toggleQuickFilter('stale')} />
+               <StatCard label={`Quiet ${quietAfter}d+`}   value={metrics.staleCount}       valueClass={metrics.staleCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'} active={activeQuickFilter === 'stale'}         onClick={() => toggleQuickFilter('stale')} />
               <StatCard label="Overdue tasks" value={metrics.overdueTaskCount} valueClass={metrics.overdueTaskCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'} active={activeQuickFilter === 'overdue_tasks'} onClick={() => toggleQuickFilter('overdue_tasks')} />
               <StatCard label="No due date"  value={metrics.noDueDateCount}   valueClass="text-muted-foreground" active={activeQuickFilter === 'no_due_date'}    onClick={() => toggleQuickFilter('no_due_date')} />
             </div>
@@ -1162,7 +1171,7 @@ export default function ReportingView() {
           </colgroup>
           <thead className="sticky top-0 bg-background border-b z-10">
             <tr>
-              <th className={thClass} onClick={() => handleSort('staleness')} title="Days since last work log entry">
+              <th className={thClass} onClick={() => handleSort('staleness')} title="Days since last activity (work log, status update, task added or completed)">
                 <Clock className="inline w-3.5 h-3.5 mb-0.5" /><SortIcon col="staleness" />
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'staleness')} />
               </th>
@@ -1207,18 +1216,19 @@ export default function ReportingView() {
               const latestLog   = latestLogByProject.get(p.id)
 
               const staleDays = stalenessMap.get(p.id)
+              const lastAct = lastActivity(p, activity)
 
               return (
                 <tr key={p.id} className="hover:bg-accent/50 cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)}>
                   {/* Staleness */}
                   <td className="w-px px-3 py-1 whitespace-nowrap text-center">
-                    {staleDays !== undefined ? (
-                      <span className={`text-xs font-medium tabular-nums ${stalenessColor(staleDays)}`}
-                            title={`Last log: ${staleDays}d ago`}>
+                    {lastAct && staleDays !== undefined ? (
+                      <span className={`text-xs font-medium tabular-nums ${stalenessColor(staleDays, quietAfter)}`}
+                            title={`Last activity: ${activityLabel(lastAct.source)}, ${staleDays}d ago`}>
                         {staleDays}d
                       </span>
                     ) : (
-                      <span title="No log entries"><Clock className="inline w-3.5 h-3.5 text-red-500" /></span>
+                      <span title="No activity yet"><Clock className="inline w-3.5 h-3.5 text-red-500" /></span>
                     )}
                   </td>
 
@@ -1312,6 +1322,7 @@ export default function ReportingView() {
           queue={review.queue}
           scopeLabel={review.scopeLabel}
           onClose={() => { setReview(null); load() }}
+          quietAfter={quietAfter}
           onChanged={load}
           onOpenProject={id => navigate(`/projects/${id}`)}
           productAreas={productAreas}

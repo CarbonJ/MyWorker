@@ -37,6 +37,7 @@ function rowToProject(row: Record<string, unknown>): Project {
     isArchived: !!(row.is_archived as number),
     archivedAt: (row.archived_at as string | null) ?? null,
     reviewedAt: (row.reviewed_at as string | null) ?? null,
+    statusUpdatedAt: (row.status_updated_at as string | null) ?? null,
     snoozedUntil: (row.snoozed_until as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
@@ -163,6 +164,13 @@ export async function updateProject(input: UpdateProjectInput): Promise<void> {
   const current = await getProjectById(input.id)
   if (!current) throw new Error(`Project ${input.id} not found`)
 
+  // A changed status comment, RAG or project status is a status update, and
+  // also counts as reviewing the project (Dashboard).
+  const statusChanged =
+    (input.latestStatus !== undefined && input.latestStatus !== current.latestStatus) ||
+    (input.ragStatus !== undefined && input.ragStatus !== current.ragStatus) ||
+    (input.statusId !== undefined && input.statusId !== current.statusId)
+
   await run(
     `UPDATE projects SET
       work_item       = ?,
@@ -174,7 +182,9 @@ export async function updateProject(input: UpdateProjectInput): Promise<void> {
       status_id       = ?,
       stakeholders    = ?,
       tags            = ?,
-      due_date        = ?
+      due_date        = ?,
+      status_updated_at = CASE WHEN ? THEN datetime('now') ELSE status_updated_at END,
+      reviewed_at       = CASE WHEN ? THEN datetime('now') ELSE reviewed_at END
      WHERE id = ?`,
     [
       input.workItem ?? current.workItem,
@@ -187,6 +197,8 @@ export async function updateProject(input: UpdateProjectInput): Promise<void> {
       stringifyStakeholders(input.stakeholders !== undefined ? input.stakeholders : current.stakeholders),
       stringifyTags(input.tags !== undefined ? input.tags : current.tags),
       input.dueDate !== undefined ? input.dueDate : current.dueDate,
+      statusChanged ? 1 : 0,
+      statusChanged ? 1 : 0,
       input.id,
     ],
   )

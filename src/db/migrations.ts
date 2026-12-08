@@ -796,6 +796,17 @@ const migrations: Migration[] = [
       END;
     `,
   },
+  {
+    version: 34,
+    up: `
+      -- When the status comment, RAG or project status last changed (set by
+      -- updateProject), for the Dashboard's "no activity" check. Not in the
+      -- updated_at trigger's column list. Existing projects start from updated_at,
+      -- the closest record there is.
+      ALTER TABLE projects ADD COLUMN status_updated_at TEXT;
+      UPDATE projects SET status_updated_at = updated_at;
+    `,
+  },
 ]
 
 /**
@@ -807,6 +818,7 @@ const migrations: Migration[] = [
 const REQUIRED_COLUMNS: { table: string; column: string; definition: string }[] = [
   { table: 'projects', column: 'reviewed_at', definition: 'TEXT' },
   { table: 'projects', column: 'snoozed_until', definition: 'TEXT' },
+  { table: 'projects', column: 'status_updated_at', definition: 'TEXT' },
   { table: 'dropdown_options', column: 'is_hold', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'tasks', column: 'waiting_on', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'tasks', column: 'follow_up_date', definition: 'TEXT' },

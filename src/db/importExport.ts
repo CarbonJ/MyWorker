@@ -100,8 +100,8 @@ export async function restoreFromData(raw: unknown): Promise<void> {
       await exec(sqlite, db,
         `INSERT INTO projects
            (id, work_item, work_desc, rag_status, priority_id, latest_status,
-            product_area_id, status_id, due_date, is_archived, archived_at, reviewed_at, snoozed_until, stakeholders, linked_jiras, tags, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            product_area_id, status_id, due_date, is_archived, archived_at, reviewed_at, status_updated_at, snoozed_until, stakeholders, linked_jiras, tags, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           p.id as number, p.work_item as string, p.work_desc as string,
           p.rag_status as string, p.priority_id as number | null,
@@ -111,6 +111,7 @@ export async function restoreFromData(raw: unknown): Promise<void> {
           (p.is_archived as number) ?? 0,
           (p.archived_at as string | null | undefined) ?? null,
           (p.reviewed_at as string | null | undefined) ?? null,
+          (p.status_updated_at as string | null | undefined) ?? null,
           (p.snoozed_until as string | null | undefined) ?? null,
           p.stakeholders as string, (p.linked_jiras as string | undefined) ?? '',
           (p.tags as string | undefined) ?? '',

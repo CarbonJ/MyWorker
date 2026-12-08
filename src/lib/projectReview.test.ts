@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Project, Task, WorkLogEntry } from '@/types'
-import { attentionReasons, attentionScore, buildReviewRows, indexActivity, isReviewDue, ON_HOLD, reasonLabel } from './projectReview'
+import { attentionReasons, attentionScore, buildReviewRows, indexActivity, isReviewDue, lastActivity, ON_HOLD, reasonLabel } from './projectReview'
 
 const NOW = Date.UTC(2026, 11, 1, 12) // 2026-12-01 12:00 UTC
 const TODAY = '2026-12-01'
@@ -8,14 +8,14 @@ const TODAY = '2026-12-01'
 const project = (over: Partial<Project> = {}): Project => ({
   id: 1, workItem: 'P', workDescription: '', ragStatus: 'Green', priorityId: null, latestStatus: '',
   productAreaId: null, statusId: null, stakeholders: [], tags: [], dueDate: null, isArchived: false,
-  archivedAt: null, reviewedAt: null, snoozedUntil: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
+  archivedAt: null, reviewedAt: null, statusUpdatedAt: null, snoozedUntil: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
 })
 const task = (over: Partial<Task> = {}): Task => ({
   id: 1, projectId: 1, productAreaId: null, title: 'T', description: '', notes: '', status: 'open', priorityId: null,
-  tags: [], startDate: null, dueDate: null, createdAt: 'x', updatedAt: 'x', completedAt: null, preArchiveStatus: null,
+  tags: [], startDate: null, dueDate: null, createdAt: '2026-01-01 00:00:00', updatedAt: 'x', completedAt: null, preArchiveStatus: null,
   isRecurring: false, waitingOn: '', followUpDate: null, ...over,
 })
-const log = (createdAt: string, projectId = 1): WorkLogEntry => ({ id: 1, projectId, note: 'n', createdAt, isSystem: false })
+const log = (createdAt: string, projectId = 1, isSystem = false): WorkLogEntry => ({ id: 1, projectId, note: 'n', createdAt, isSystem })
 
 const kinds = (p: Project, tasks: Task[], logs: WorkLogEntry[]) =>
   attentionReasons(p, indexActivity(tasks, logs), TODAY, NOW).map(r => r.kind)
@@ -28,7 +28,28 @@ describe('attention reasons', () => {
   it('flags a quiet project, and one never updated once it is two weeks old', () => {
     expect(kinds(project(), [task()], [log('2026-11-10 09:00:00')])).toEqual(['stale'])
     expect(kinds(project(), [task()], [])).toEqual(['stale'])
-    expect(kinds(project({ createdAt: '2026-11-25 09:00:00' }), [task()], [])).toEqual([])
+    expect(kinds(project({ createdAt: '2026-11-25 09:00:00' }), [task({ createdAt: '2026-11-25 09:00:00' })], [])).toEqual([])
+  })
+
+  it('counts status updates, task changes and the app\'s task lines as activity', () => {
+    const quiet = [log('2026-11-10 09:00:00')]
+    expect(kinds(project({ statusUpdatedAt: '2026-11-28 09:00:00' }), [task()], quiet)).toEqual([])
+    expect(kinds(project(), [task(), task({ id: 2, status: 'done', completedAt: '2026-11-29 09:00:00' })], quiet)).toEqual([])
+    expect(kinds(project(), [task({ createdAt: '2026-11-27 09:00:00' })], quiet)).toEqual([])
+    expect(kinds(project(), [task()], [...quiet, log('2026-11-30 09:00:00', 1, true)])).toEqual([])
+  })
+
+  it('does not count a review as activity', () => {
+    expect(kinds(project({ reviewedAt: '2026-11-30 09:00:00' }), [task()], [log('2026-11-10 09:00:00')])).toEqual(['stale'])
+  })
+
+  it('says what the last activity was, using the chosen threshold', () => {
+    const p = project({ statusUpdatedAt: '2026-11-20 09:00:00' })
+    const activity = indexActivity([task()], [log('2026-11-10 09:00:00')])
+    expect(lastActivity(p, activity)?.source).toBe('status')
+    expect(attentionReasons(p, activity, TODAY, NOW).map(reasonLabel)).toEqual([])
+    expect(attentionReasons(p, activity, TODAY, NOW, 7).map(reasonLabel)).toEqual(['No activity in 11d · last: status update'])
+    expect(attentionReasons(project(), indexActivity([], []), TODAY, NOW).map(reasonLabel)).toEqual(['No activity yet', 'No next task'])
   })
 
   it('flags no next task, ignoring done tasks', () => {
@@ -48,8 +69,8 @@ describe('attention reasons', () => {
   })
 
   it('ranks late work above quiet work, and Red above Green', () => {
-    expect(attentionScore([{ kind: 'overdue_tasks', count: 1 }], 'Green')).toBeGreaterThan(attentionScore([{ kind: 'stale', days: 20 }], 'Red'))
-    expect(attentionScore([{ kind: 'stale', days: 20 }], 'Red')).toBeGreaterThan(attentionScore([{ kind: 'stale', days: 20 }], 'Green'))
+    expect(attentionScore([{ kind: 'overdue_tasks', count: 1 }], 'Green')).toBeGreaterThan(attentionScore([{ kind: 'stale', days: 20, last: 'work_log' }], 'Red'))
+    expect(attentionScore([{ kind: 'stale', days: 20, last: 'work_log' }], 'Red')).toBeGreaterThan(attentionScore([{ kind: 'stale', days: 20, last: 'work_log' }], 'Green'))
     expect(attentionScore([], 'Red')).toBe(0)
   })
 })
