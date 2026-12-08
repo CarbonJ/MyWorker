@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { Search, X, Pencil, Trash2, ArrowDown, ArrowUp } from 'lucide-react'
 import { ENTITY_ICONS } from '@/lib/icons'
 import { getTagUsage, renameTag, deleteTag, type TagUsage, type TagRef, type TagSourceType } from '@/db/tags'
-import { tagKey, isHashtagName } from '@/lib/tags'
+import { tagKey, tagLabel, isHashtagName, normalizeTagName } from '@/lib/tags'
 import { recordRoute } from '@/lib/refRoutes'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -136,19 +136,20 @@ export default function TagsPage() {
     .sort(byNewest)
 
   // ── Rename / merge ────────────────────────────────────────────────────────
-  const newName = renameDraft.trim().replace(/^#/, '')
+  // Typed with spaces, stored with hyphens
+  const newName = normalizeTagName(renameDraft.trim().replace(/^#/, ''))
   const mergeTarget = selected && newName && tagKey(newName) !== selected.key
     ? tags?.find(t => t.key === tagKey(newName)) ?? null
     : null
   const renameError = !newName
     ? 'Enter a tag name.'
     : usedInline && !isHashtagName(newName)
-      ? 'This tag is written inline as #tag, so its name must start with a letter and use only letters, digits, "-", "_" or "/".'
+      ? 'This tag is written inline as #tag, so its name must start with a letter and use only letters, digits, spaces, "-", "_" or "/".'
       : null
 
   const openRename = () => {
     if (!selected) return
-    setRenameDraft(selected.name)
+    setRenameDraft(tagLabel(selected.name))
     setRenameOpen(true)
   }
 
@@ -161,8 +162,8 @@ export default function TagsPage() {
       const finalName = mergeTarget?.name ?? newName
       const changed = await renameTag(selected.name, finalName)
       toast.success(mergeTarget
-        ? `Merged #${selected.name} into #${finalName} (${changed} record${changed === 1 ? '' : 's'} updated)`
-        : `Renamed #${selected.name} to #${finalName} (${changed} record${changed === 1 ? '' : 's'} updated)`)
+        ? `Merged “${tagLabel(selected.name)}” into “${tagLabel(finalName)}” (${changed} record${changed === 1 ? '' : 's'} updated)`
+        : `Renamed “${tagLabel(selected.name)}” to “${tagLabel(finalName)}” (${changed} record${changed === 1 ? '' : 's'} updated)`)
       setRenameOpen(false)
       setSearchParams({ tag: finalName }, { replace: true })
       await load()
@@ -177,7 +178,7 @@ export default function TagsPage() {
     if (!selected || busy) return
     const n = selected.refs.length
     if (!await askConfirm(
-      `Delete the tag "${selected.name}" from ${n} record${n === 1 ? '' : 's'}?\n\n` +
+      `Delete the tag "${tagLabel(selected.name)}" from ${n} record${n === 1 ? '' : 's'}?\n\n` +
       `It is removed from tag fields; where it is written inline, "#${selected.name}" becomes the plain word "${selected.name}". ` +
       `The records themselves are not deleted. This cannot be undone.`,
       { title: 'Delete tag?', confirmLabel: 'Delete tag', destructive: true },
@@ -185,7 +186,7 @@ export default function TagsPage() {
     setBusy(true)
     try {
       await deleteTag(selected.name)
-      toast.success(`Deleted #${selected.name}`)
+      toast.success(`Deleted “${tagLabel(selected.name)}”`)
       setSearchParams({}, { replace: true })
       await load()
     } catch (err) {
@@ -298,7 +299,7 @@ export default function TagsPage() {
               onClick={() => setSearchParams({ tag: t.name })}
               className={`w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left text-sm hover:bg-accent transition-colors ${t.key === selectedKey ? 'bg-accent' : ''}`}
             >
-              <span className="truncate">#{t.name}</span>
+              <span className="truncate">#{tagLabel(t.name)}</span>
               <span className="text-xs text-muted-foreground tabular-nums shrink-0">{t.refs.length}</span>
             </button>
           ))}
@@ -314,7 +315,7 @@ export default function TagsPage() {
         ) : (
           <div className="px-6 py-4 space-y-5 max-w-4xl">
             <div className="flex items-center gap-3">
-              <h2 className="text-xl font-semibold truncate">#{selected.name}</h2>
+              <h2 className="text-xl font-semibold truncate">#{tagLabel(selected.name)}</h2>
               <span className="text-sm text-muted-foreground shrink-0">
                 {selected.refs.length} use{selected.refs.length === 1 ? '' : 's'}
               </span>
@@ -327,6 +328,11 @@ export default function TagsPage() {
                 </Button>
               </div>
             </div>
+            {selected.name.includes('-') || /\s/.test(selected.name) ? (
+              <p className="-mt-3 text-xs text-muted-foreground">
+                In text, write it as <code>#{normalizeTagName(selected.name)}</code>; it is shown with spaces.
+              </p>
+            ) : null}
 
             {/* Kind filter (as on the Search screen) and list layout */}
             <div className="flex items-center gap-2 flex-wrap">
@@ -345,7 +351,7 @@ export default function TagsPage() {
 
             {scopedRefs.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                No {GROUPS.find(g => g.type === scope)?.label.toLowerCase()} use #{selected.name}.
+                No {GROUPS.find(g => g.type === scope)?.label.toLowerCase()} use #{tagLabel(selected.name)}.
               </p>
             )}
 
@@ -377,7 +383,7 @@ export default function TagsPage() {
       <Dialog open={renameOpen} onOpenChange={v => { if (!v && !busy) setRenameOpen(false) }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Rename or merge #{selected?.name}</DialogTitle>
+            <DialogTitle>Rename or merge #{tagLabel(selected?.name ?? '')}</DialogTitle>
             <DialogDescription>
               The change is applied everywhere the tag is used — tag fields and inline #tags.
               To merge, enter the name of another existing tag.
@@ -391,15 +397,15 @@ export default function TagsPage() {
             autoFocus
           />
           <datalist id="tag-rename-options">
-            {(tags ?? []).filter(t => t.key !== selected?.key).map(t => <option key={t.key} value={t.name} />)}
+            {(tags ?? []).filter(t => t.key !== selected?.key).map(t => <option key={t.key} value={tagLabel(t.name)} />)}
           </datalist>
           {renameError && renameDraft.trim() !== '' && (
             <p className="text-xs text-destructive">{renameError}</p>
           )}
           {!renameError && mergeTarget && (
             <p className="text-xs text-amber-700 dark:text-amber-400">
-              #{mergeTarget.name} already exists ({mergeTarget.refs.length} use{mergeTarget.refs.length === 1 ? '' : 's'}).
-              The two tags will be merged into #{mergeTarget.name}. This cannot be undone.
+              #{tagLabel(mergeTarget.name)} already exists ({mergeTarget.refs.length} use{mergeTarget.refs.length === 1 ? '' : 's'}).
+              The two tags will be merged into #{tagLabel(mergeTarget.name)}. This cannot be undone.
             </p>
           )}
           <DialogFooter>

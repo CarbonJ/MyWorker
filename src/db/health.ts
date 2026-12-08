@@ -273,10 +273,12 @@ export async function findUnusedOptions(): Promise<UnusedOption[]> {
   return out
 }
 
-// ── Similar tags ─────────────────────────────────────────────────────────────
+// ── Tags ─────────────────────────────────────────────────────────────────────
+
+export { findSpacedTags, hyphenateSpacedTags } from './tags'
 
 export interface SimilarTags {
-  /** Most-used first. `inline` = written as #tag in some text, so a name with spaces can't replace it. */
+  /** Most-used first. `inline` = written as #tag in some text, so the kept name must work as a #tag. */
   tags: { name: string; count: number; inline: boolean }[]
 }
 

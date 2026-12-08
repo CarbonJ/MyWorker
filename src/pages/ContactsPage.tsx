@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command'
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { askConfirm } from '@/lib/confirm'
+import { tagKey, tagLabel, uniqueTags } from '@/lib/tags'
 
 interface FormState {
   name: string
@@ -236,7 +237,7 @@ export default function ContactsPage() {
   }, [loading, searchParams])
 
   const groups = [...new Set(contacts.map(c => c.groupName).filter(Boolean))].sort()
-  const allTags = [...new Set(contacts.flatMap(c => c.tags))].sort()
+  const allTags = uniqueTags(contacts.flatMap(c => c.tags))
 
   const filtered = contacts.filter(c => {
     const q = search.trim().toLowerCase()
@@ -244,9 +245,9 @@ export default function ContactsPage() {
       c.name.toLowerCase().includes(q) ||
       c.role.toLowerCase().includes(q) ||
       c.groupName.toLowerCase().includes(q) ||
-      c.tags.some(t => t.toLowerCase().includes(q))
+      c.tags.some(t => tagLabel(t).toLowerCase().includes(tagLabel(q)))
     const matchesGroup = !groupFilter || c.groupName === groupFilter
-    const matchesTag = tagFilters.length === 0 || tagFilters.some(t => c.tags.includes(t))
+    const matchesTag = tagFilters.length === 0 || tagFilters.some(tf => c.tags.some(t => tagKey(t) === tagKey(tf)))
     return matchesSearch && matchesGroup && matchesTag
   })
 
@@ -328,7 +329,7 @@ export default function ContactsPage() {
         {/* Tag filter — multi-select (same style as the main project screen) */}
         {allTags.length > 0 && (
           <MultiSelectFilter
-            options={allTags.map(t => ({ value: t, label: t }))}
+            options={allTags.map(t => ({ value: t, label: tagLabel(t) }))}
             value={tagFilters}
             onChange={setTagFilters}
             placeholder="All Tags"
@@ -476,7 +477,7 @@ export default function ContactsPage() {
                               <div className="flex gap-1 flex-wrap mb-0.5">
                                 {contact.tags.map(tag => (
                                   <span key={tag} className="text-xs bg-muted rounded px-1.5 py-0.5 text-muted-foreground">
-                                    {tag}
+                                    {tagLabel(tag)}
                                   </span>
                                 ))}
                               </div>

@@ -22,8 +22,38 @@ export function parseTags(raw: string, legacyCommaFallback = false): string[] {
   }
 }
 
+/** Stores tags in their hyphenated form, dropping blanks and duplicates. */
 export function stringifyTags(tags: string[]): string {
-  return tags.length === 0 ? '' : JSON.stringify(tags)
+  const byKey = new Map<string, string>()
+  for (const t of tags.map(normalizeTagName)) if (t && !byKey.has(tagKey(t))) byKey.set(tagKey(t), t)
+  return byKey.size === 0 ? '' : JSON.stringify([...byKey.values()])
+}
+
+// ── Spaces ────────────────────────────────────────────────────────────────────
+// A tag is stored with hyphens for spaces ("Risk-Committee"), so the same name
+// works in a tag field and inline as #Risk-Committee, and is shown with spaces
+// ("Risk Committee"). "Risk Committee" and "risk-committee" are one tag.
+
+/** Stored form of a tag name: trimmed, runs of whitespace become one hyphen. */
+export function normalizeTagName(name: string): string {
+  return name.trim().replace(/\s+/g, '-')
+}
+
+/** How a tag name is shown: hyphens read as spaces ("Risk-Committee" → "Risk Committee"). */
+export function tagLabel(name: string): string {
+  return name.replace(/-+/g, ' ').trim()
+}
+
+/** Distinct tags (first spelling of each), sorted as shown — for filter lists. */
+export function uniqueTags(names: Iterable<string>): string[] {
+  const byKey = new Map<string, string>()
+  for (const n of names) if (n.trim() && !byKey.has(tagKey(n))) byKey.set(tagKey(n), n.trim())
+  return [...byKey.values()].sort((a, b) => tagLabel(a).localeCompare(tagLabel(b), undefined, { sensitivity: 'base' }))
+}
+
+/** True when a stored tag name still contains spaces (written before tags were hyphenated). */
+export function hasSpaces(name: string): boolean {
+  return /\s/.test(name.trim())
 }
 
 // ── Inline #hashtags ──────────────────────────────────────────────────────────
@@ -40,9 +70,12 @@ export interface HashtagMatch {
   name: string
 }
 
-/** Case-insensitive identity of a tag name ("Audit" and "audit" are one tag). */
+/**
+ * Identity of a tag name: case-insensitive, with spaces and hyphens alike
+ * ("Audit" and "audit" are one tag; so are "Risk Committee" and "risk-committee").
+ */
 export function tagKey(name: string): string {
-  return name.trim().toLowerCase()
+  return normalizeTagName(name).toLowerCase()
 }
 
 /** True when `name` can be written inline as #name. */
@@ -114,7 +147,7 @@ export function replaceHashtag(text: string, name: string, replacement: string |
   const hits = findHashtags(text).filter(h => tagKey(h.name) === key)
   let out = text
   for (const h of hits.reverse()) {
-    const next = replacement === null ? h.name : `#${replacement}`
+    const next = replacement === null ? h.name : `#${normalizeTagName(replacement)}`
     out = out.slice(0, h.index) + next + out.slice(h.index + h.length)
   }
   return out
@@ -129,7 +162,7 @@ export function replaceInTagList(tags: string[], name: string, replacement: stri
   const out: string[] = []
   const seen = new Set<string>()
   for (const t of tags) {
-    const next = tagKey(t) === key ? replacement : t
+    const next = tagKey(t) === key ? (replacement === null ? null : normalizeTagName(replacement)) : t
     if (next === null || seen.has(tagKey(next))) continue
     seen.add(tagKey(next))
     out.push(next)

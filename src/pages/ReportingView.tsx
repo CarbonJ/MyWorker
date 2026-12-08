@@ -26,6 +26,7 @@ import { ReviewSession } from '@/components/dashboard/ReviewSession'
 import { WaitingList } from '@/components/dashboard/WaitingList'
 import { TaskModal } from '@/components/TaskModal'
 import { isWaiting } from '@/lib/waiting'
+import { tagKey, tagLabel, uniqueTags } from '@/lib/tags'
 import { RagPicker, StatusCommentEdit } from '@/components/dashboard/InlineEdits'
 import {
   buildReviewRows, byAttention, indexActivity, loadReviewCycleDays,
@@ -299,8 +300,8 @@ export default function ReportingView() {
       list = list.filter(p => {
         const tasks = tasksByProject.get(p.id) ?? []
         return tagFilters.some(tf =>
-          p.tags.some(t => t.toLowerCase() === tf.toLowerCase()) ||
-          tasks.some(task => task.tags.some(t => t.toLowerCase() === tf.toLowerCase()))
+          p.tags.some(t => tagKey(t) === tagKey(tf)) ||
+          tasks.some(task => task.tags.some(t => tagKey(t) === tagKey(tf)))
         )
       })
     }
@@ -766,13 +767,10 @@ export default function ReportingView() {
 
         {/* Tags filter — includes tags from both projects and tasks */}
         {(() => {
-          const tagSet = new Set<string>()
-          for (const p of projects) for (const t of p.tags) tagSet.add(t)
-          for (const t of allTasks)  for (const tag of t.tags) tagSet.add(tag)
-          const allTags = [...tagSet].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+          const allTags = uniqueTags([...projects.flatMap(p => p.tags), ...allTasks.flatMap(t => t.tags)])
           return (
             <MultiSelectFilter
-              options={allTags.map(t => ({ value: t, label: t }))}
+              options={allTags.map(t => ({ value: t, label: tagLabel(t) }))}
               value={tagFilters}
               onChange={setTagFilters}
               placeholder="All Tags"

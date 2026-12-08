@@ -12,6 +12,7 @@ import {
   findBrokenLinks, repointLinks, unlinkLinks, createNoteForLink,
   findOpenTasksInArchivedProjects, closeTasksOfArchivedProjects,
   findEmptyNotes, trashNotes, findDuplicateContacts, findUnusedOptions, findSimilarTags, mergeTags,
+  findSpacedTags, hyphenateSpacedTags,
   type BrokenLink, type ArchivedOpenTask, type EmptyNote, type DuplicateContacts, type UnusedOption, type SimilarTags,
 } from '@/db/health'
 import { deleteDropdownOption } from '@/db/dropdownOptions'
@@ -19,7 +20,7 @@ import { listFolderLeftovers, tidyFolderLeftovers, SNAPSHOT_FOLDER, LEFTOVER_FOL
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { recordRoute } from '@/lib/refRoutes'
 import { findWikiEntity } from '@/lib/wikiLinks'
-import { isHashtagName } from '@/lib/tags'
+import { isHashtagName, normalizeTagName, tagLabel } from '@/lib/tags'
 import { ENTITY_ICONS, SCREEN_ICONS } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,6 +33,7 @@ interface Report {
   duplicates: DuplicateContacts[]
   unusedOptions: UnusedOption[]
   similarTags: SimilarTags[]
+  spacedTags: string[]
   leftovers: FolderLeftover[]
 }
 
@@ -83,11 +85,11 @@ export default function DataHealthPage() {
 
   const load = useCallback(async () => {
     try {
-      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, leftovers] = await Promise.all([
+      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers] = await Promise.all([
         findBrokenLinks(), findOpenTasksInArchivedProjects(), findEmptyNotes(), findDuplicateContacts(),
-        findUnusedOptions(), findSimilarTags(), listFolderLeftovers().catch(() => []),
+        findUnusedOptions(), findSimilarTags(), findSpacedTags(), listFolderLeftovers().catch(() => []),
       ])
-      setReport({ brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, leftovers })
+      setReport({ brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers })
     } catch (err) {
       toast.error(`Data Health check failed: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -121,7 +123,7 @@ export default function DataHealthPage() {
   const brokenLinks = showJournalLinks ? report.brokenLinks : report.brokenLinks.filter(l => !isPlannedNote(l))
 
   const issues = brokenLinks.length + report.archivedTasks.length + report.emptyNotes.length +
-    report.duplicates.length + report.unusedOptions.length + report.similarTags.length + report.leftovers.length
+    report.duplicates.length + report.unusedOptions.length + report.similarTags.length + report.spacedTags.length + report.leftovers.length
 
   const rowBtn = 'text-left text-sm hover:underline truncate'
 
@@ -309,14 +311,37 @@ export default function DataHealthPage() {
           </ul>
         </Section>
 
+        {/* ── Tags with spaces ── */}
+        <Section icon={ENTITY_ICONS.tag} title="Tags with spaces" count={report.spacedTags.length}
+          hint="Tags are now stored with hyphens for spaces, so the same tag works in a tag field and inline as #tag. They are still shown with spaces. Converting changes only tag fields; dates are kept."
+          actions={
+            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy}
+              onClick={() => fix(hyphenateSpacedTags, `Converted ${plural(report.spacedTags.length, 'tag')}`)}>
+              Convert all
+            </Button>
+          }>
+          <ul className="divide-y">
+            {report.spacedTags.map(name => (
+              <li key={name} className="py-1.5 flex items-center gap-2 text-sm">
+                <span className="truncate">{name}</span>
+                <span className="text-muted-foreground">→</span>
+                <span className="font-mono text-xs truncate">#{normalizeTagName(name)}</span>
+                <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs shrink-0" onClick={() => navigate(`/tags?tag=${encodeURIComponent(name)}`)}>
+                  Open in Tags
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
         {/* ── Similar tags ── */}
         <Section icon={ENTITY_ICONS.tag} title="Similar tags" count={report.similarTags.length}
-          hint="Tags that look like one tag written differently — apart from spaces, punctuation, a plural or one letter. Pick the spelling to keep and merge the others into it. A name with spaces can't replace a tag written inline as #tag.">
+          hint="Tags that look like one tag written differently — apart from punctuation, a plural or one letter. Pick the spelling to keep and merge the others into it.">
           <ul className="divide-y">
             {report.similarTags.map(group => {
               const id = group.tags[0].name
               const inline = group.tags.some(t => t.inline)
-              const canKeep = (name: string) => !inline || isHashtagName(name)
+              const canKeep = (name: string) => !inline || isHashtagName(normalizeTagName(name))
               const keep = keepTag[id] ?? group.tags.find(t => canKeep(t.name))?.name ?? null
               const others = group.tags.filter(t => t.name !== keep).map(t => t.name)
               return (
@@ -324,9 +349,9 @@ export default function DataHealthPage() {
                   {group.tags.map(t => (
                     <button key={t.name} type="button" disabled={!canKeep(t.name)}
                       onClick={() => setKeepTag(k => ({ ...k, [id]: t.name }))}
-                      title={canKeep(t.name) ? `Keep “${t.name}”` : 'Used inline as #tag elsewhere, so a name with spaces can’t replace it'}
+                      title={canKeep(t.name) ? `Keep “${tagLabel(t.name)}”` : 'Used inline as #tag elsewhere, and this name can’t be written as a #tag'}
                       className={`text-xs rounded-full border px-2 py-0.5 tabular-nums disabled:opacity-50 disabled:cursor-not-allowed ${t.name === keep ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent'}`}>
-                      #{t.name} <span className="opacity-70">· {t.count}</span>
+                      {tagLabel(t.name)} <span className="opacity-70">· {t.count}</span>
                     </button>
                   ))}
                   <div className="ml-auto flex items-center gap-1.5 shrink-0">
@@ -336,7 +361,7 @@ export default function DataHealthPage() {
                     <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy || !keep}
                       title={keep ? `Rename ${others.map(n => `#${n}`).join(', ')} to #${keep}` : undefined}
                       onClick={() => fix(() => mergeTags(others, keep!), `Merged into #${keep}`)}>
-                      Merge into #{keep}
+                      Merge into {keep ? tagLabel(keep) : ''}
                     </Button>
                   </div>
                 </li>

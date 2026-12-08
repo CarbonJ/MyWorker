@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm'
 import { remarkHighlight } from '@/lib/remarkHighlight'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { parseAssetSrc } from '@/db/assets'
-import { findHashtags } from '@/lib/tags'
+import { findHashtags, tagLabel } from '@/lib/tags'
 import { entityRoute } from '@/lib/wikiRoutes'
 import { findWikiEntity, findWikiLinks } from '@/lib/wikiLinks'
 import { AssetImageDisplay } from '@/components/AssetImageDisplay'
@@ -32,11 +32,12 @@ export function WikiLinkContent({ children, className, wikiEntities: propEntitie
       const md = entity ? `[${link.name}](${entityRoute(entity)})` : `**\\[\\[${link.name}\\]\\]**`
       out = out.slice(0, link.index) + md + out.slice(link.index + link.length)
     }
-    // #tags become links to the Tags screen (rendered as chips by the `a` override below).
+    // #tags become links to the Tags screen (rendered as chips by the `a` override below),
+    // shown with spaces for hyphens like every other tag pill.
     // Replaced back-to-front so earlier offsets stay valid.
     for (const tag of findHashtags(out).reverse()) {
       out = out.slice(0, tag.index) +
-        `[#${tag.name}](/tags?tag=${encodeURIComponent(tag.name)})` +
+        `[#${tagLabel(tag.name)}](/tags?tag=${encodeURIComponent(tag.name)})` +
         out.slice(tag.index + tag.length)
     }
     return out

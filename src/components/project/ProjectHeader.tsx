@@ -20,6 +20,7 @@ import { usePinnedView } from '@/contexts/PinnedViewContext'
 import { pillClass, dotClass, dotOnPillClass, RAG_OPTIONS } from '@/lib/colors'
 import { DESC_EXPAND_CHAR_THRESHOLD, DESC_EXPAND_LINE_THRESHOLD } from '@/lib/constants'
 import { localToday } from '@/lib/utils'
+import { tagLabel } from '@/lib/tags'
 
 const COLLAPSED_KEY = 'myworker:header-collapsed'
 
@@ -323,10 +324,10 @@ export function ProjectHeader({
                   key={i}
                   type="button"
                   onClick={() => navigate(`/tags?tag=${encodeURIComponent(tag)}`)}
-                  title={`See everything tagged ${tag}`}
+                  title={`See everything tagged ${tagLabel(tag)}`}
                   className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200 hover:border-gray-400 transition-colors cursor-pointer"
                 >
-                  {tag}
+                  {tagLabel(tag)}
                 </button>
               ))}
             </div>

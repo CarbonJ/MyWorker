@@ -15,7 +15,7 @@
 import { exec, getDb, persistToUserFolder, query } from './index'
 import {
   parseTags, stringifyTags, tagKey, extractHashtags, findHashtags,
-  replaceHashtag, replaceInTagList,
+  replaceHashtag, replaceInTagList, normalizeTagName, hasSpaces,
 } from '@/lib/tags'
 
 export type TagSourceType = 'project' | 'task' | 'worklog' | 'note' | 'contact' | 'journal'
@@ -154,11 +154,11 @@ export async function getTagUsage(): Promise<TagUsage[]> {
     .sort((a, b) => b.refs.length - a.refs.length || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
-/** All tag names in use (tag fields and inline #tags), sorted — for autocomplete. */
+/** All tag names in use (tag fields and inline #tags) in their hyphenated form, sorted — for autocomplete. */
 export async function getKnownTagNames(): Promise<string[]> {
   const seen = new Map<string, string>()
   const add = (name: string) => {
-    const trimmed = name.trim()
+    const trimmed = normalizeTagName(name)
     if (trimmed && !seen.has(tagKey(trimmed))) seen.set(tagKey(trimmed), trimmed)
   }
   for (const src of SOURCES) {
@@ -244,10 +244,31 @@ async function rewriteTag(name: string, replacement: string | null): Promise<num
 
 /** Rename a tag everywhere. Renaming onto an existing tag merges them. */
 export function renameTag(oldName: string, newName: string): Promise<number> {
-  return rewriteTag(oldName, newName.trim())
+  return rewriteTag(oldName, normalizeTagName(newName))
 }
 
 /** Remove a tag everywhere (inline "#tag" becomes the plain word). */
 export function deleteTag(name: string): Promise<number> {
   return rewriteTag(name, null)
+}
+
+/** Distinct tag-field names still written with spaces (from before tags were hyphenated). */
+export async function findSpacedTags(): Promise<string[]> {
+  const seen = new Set<string>()
+  for (const src of SOURCES) {
+    if (!src.tagColumn) continue
+    for (const row of await query(`SELECT ${src.tagColumn} FROM ${src.table}`)) {
+      for (const t of parseTags((row[src.tagColumn] as string) ?? '', src.legacyCommaTags)) {
+        if (hasSpaces(t)) seen.add(t.trim())
+      }
+    }
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+}
+
+/** Store every tag field in the hyphenated form. Text is untouched. Returns the number of records changed. */
+export async function hyphenateSpacedTags(): Promise<number> {
+  const changed = await rewriteRecords(text => text, list => list.map(normalizeTagName))
+  window.dispatchEvent(new Event(TAGS_CHANGED_EVENT))
+  return changed
 }

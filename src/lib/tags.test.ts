@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTags, stringifyTags, findHashtags, extractHashtags, replaceHashtag, replaceInTagList, isHashtagName, isHexColour, looseTagKey, groupSimilarTags } from './tags'
+import { parseTags, stringifyTags, findHashtags, extractHashtags, replaceHashtag, replaceInTagList, isHashtagName, isHexColour, looseTagKey, groupSimilarTags, normalizeTagName, tagLabel, tagKey, hasSpaces, uniqueTags } from './tags'
 
 describe('parseTags', () => {
   it('parses a JSON array', () => {
@@ -31,6 +31,37 @@ describe('stringifyTags', () => {
 
   it('stores empty as empty string, not "[]"', () => {
     expect(stringifyTags([])).toBe('')
+  })
+
+  it('stores spaces as hyphens and drops duplicates', () => {
+    expect(parseTags(stringifyTags(['Risk Committee', ' risk-committee ', 'Q2  priority', ' ']))).toEqual(['Risk-Committee', 'Q2-priority'])
+  })
+})
+
+describe('tags with spaces', () => {
+  it('stores hyphens and shows spaces', () => {
+    expect(normalizeTagName('  Risk   Committee ')).toBe('Risk-Committee')
+    expect(tagLabel('Risk-Committee')).toBe('Risk Committee')
+    expect(tagLabel('Risk Committee')).toBe('Risk Committee')
+  })
+
+  it('treats a space and a hyphen as the same tag', () => {
+    expect(tagKey('Risk Committee')).toBe(tagKey('risk-committee'))
+    expect(tagKey('Risk Committee')).not.toBe(tagKey('RiskCommittee'))
+  })
+
+  it('spots tags still stored with spaces', () => {
+    expect(hasSpaces('Risk Committee')).toBe(true)
+    expect(hasSpaces('Risk-Committee')).toBe(false)
+  })
+
+  it('matches an inline #tag to a spaced field tag', () => {
+    expect(replaceHashtag('see #Risk-Committee today', 'Risk Committee', 'Board Risk')).toBe('see #Board-Risk today')
+    expect(replaceInTagList(['Risk Committee', 'audit'], 'risk-committee', 'Board Risk')).toEqual(['Board-Risk', 'audit'])
+  })
+
+  it('lists one spelling per tag, sorted as shown', () => {
+    expect(uniqueTags(['risk-committee', 'Audit', 'Risk Committee', 'b-team'])).toEqual(['Audit', 'b-team', 'risk-committee'])
   })
 })
 

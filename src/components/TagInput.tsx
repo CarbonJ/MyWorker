@@ -4,11 +4,15 @@
  * Suggestions are shown as a dropdown filtered against the partial tag currently
  * being typed (the text after the last comma). Selecting a suggestion completes
  * that tag and appends ", " ready for the next entry.
+ *
+ * Tags are typed and shown with spaces but stored with hyphens ("Risk Committee"
+ * is stored as "Risk-Committee"), so they also work inline as #tags.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
+import { normalizeTagName, tagKey, tagLabel } from '@/lib/tags'
 
 interface Props {
   value: string[]
@@ -21,14 +25,16 @@ interface Props {
 function parseTags(raw: string): string[] {
   return raw
     .split(',')
-    .map(t => t.trim())
+    .map(normalizeTagName)
     .filter(Boolean)
 }
+
+const toRaw = (tags: string[]) => tags.map(tagLabel).join(', ')
 
 function dedup(tags: string[]): string[] {
   const seen = new Set<string>()
   return tags.filter(t => {
-    const key = t.toLowerCase()
+    const key = tagKey(t)
     if (seen.has(key)) return false
     seen.add(key)
     return true
@@ -36,7 +42,7 @@ function dedup(tags: string[]): string[] {
 }
 
 export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id = 'tag-input' }: Props) {
-  const [raw, setRaw] = useState(() => value.join(', '))
+  const [raw, setRaw] = useState(() => toRaw(value))
   const [dropdownItems, setDropdownItems] = useState<string[]>([])
   const [highlightedIdx, setHighlightedIdx] = useState(-1)
   const [openUp, setOpenUp] = useState(false)
@@ -46,7 +52,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
   // Sync raw from parent only when not actively editing
   useEffect(() => {
     if (!focusedRef.current) {
-      setRaw(value.length > 0 ? value.join(', ') : '')
+      setRaw(toRaw(value))
     }
   }, [value.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -59,12 +65,12 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
   const updateDropdown = (rawValue: string) => {
     if (suggestions.length === 0) { setDropdownItems([]); return }
     const partial = currentPartial(rawValue).trim().toLowerCase()
-    const existing = new Set(parseTags(rawValue).map(t => t.toLowerCase()))
+    const existing = new Set(parseTags(rawValue).map(tagKey))
     const matches = suggestions.filter(s => {
-      if (existing.has(s.toLowerCase())) return false
+      if (existing.has(tagKey(s))) return false
       // No partial typed yet → show all available suggestions
       if (!partial) return true
-      return s.toLowerCase().includes(partial)
+      return tagLabel(s).toLowerCase().includes(tagLabel(partial))
     }).slice(0, 8)
     setDropdownItems(matches)
     setHighlightedIdx(-1)
@@ -86,7 +92,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
   const selectSuggestion = (suggestion: string) => {
     const lastComma = raw.lastIndexOf(',')
     const prefix = lastComma === -1 ? '' : raw.slice(0, lastComma + 1) + ' '
-    const newRaw = prefix + suggestion + ', '
+    const newRaw = prefix + tagLabel(suggestion) + ', '
     setRaw(newRaw)
     const newTags = dedup(parseTags(newRaw))
     onChange(newTags)
@@ -124,7 +130,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
     setDropdownItems([])
     const normalized = dedup(parseTags(raw))
     onChange(normalized)
-    setRaw(normalized.length > 0 ? normalized.join(', ') : '')
+    setRaw(toRaw(normalized))
   }
 
   const preview = parseTags(raw)
@@ -156,7 +162,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
                   : 'hover:bg-accent hover:text-accent-foreground'
               }`}
             >
-              {item}
+              {tagLabel(item)}
             </button>
           ))}
         </div>
@@ -168,7 +174,7 @@ export function TagInput({ value, onChange, suggestions = [], label = 'Tags', id
               key={i}
               className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200"
             >
-              {tag}
+              {tagLabel(tag)}
             </span>
           ))}
         </div>

@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Bookmark, X as XIcon, ChevronDown, ChevronRight } from 'lucide-react'
 import { quarterOf, type Quarter, type QuarterKind } from '@/lib/quarters'
 import { utcTimestampToLocalDate } from '@/lib/utils'
+import { tagKey, tagLabel, uniqueTags } from '@/lib/tags'
 import { pillClass, pillClassActive, dotClass, dotOnPillClass, RAG_ORDER, RAG_OPTIONS, PILL_DIMMED_CLASS } from '@/lib/colors'
 
 type SortKey = 'workItem' | 'area' | 'rag' | 'priority' | 'status' | 'statusComment' | 'archived'
@@ -132,9 +133,7 @@ export default function ArchiveView() {
   useEffect(() => { localStorage.setItem(`${LS}-group`,    groupBy)                         }, [groupBy])
 
   const allProjectTags = useMemo(() => {
-    const s = new Set<string>()
-    for (const p of projects) for (const t of p.tags) s.add(t)
-    return [...s].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    return uniqueTags(projects.flatMap(p => p.tags))
   }, [projects])
 
   const filteredProjects = useMemo(() => {
@@ -151,7 +150,7 @@ export default function ArchiveView() {
       if (priorityFilters.length > 0) list = list.filter(p => priorityFilters.includes(String(p.priorityId ?? '')))
       if (areaFilters.length > 0)     list = list.filter(p => areaFilters.includes(String(p.productAreaId ?? '')))
       if (statusFilters.length > 0)   list = list.filter(p => statusFilters.includes(String(p.statusId ?? '')))
-      if (tagFilters.length > 0)      list = list.filter(p => tagFilters.some(tf => p.tags.some(t => t.toLowerCase() === tf.toLowerCase())))
+      if (tagFilters.length > 0)      list = list.filter(p => tagFilters.some(tf => p.tags.some(t => tagKey(t) === tagKey(tf))))
     }
 
     list.sort((a, b) => {
@@ -288,7 +287,7 @@ export default function ArchiveView() {
         <MultiSelectFilter options={priorityOptions} value={priorityFilters} onChange={setPriorityFilters} placeholder="All Priorities" width="w-36" />
         <MultiSelectFilter options={statusOptions} value={statusFilters} onChange={setStatusFilters} placeholder="All Statuses" width="w-36" />
         <MultiSelectFilter
-          options={allProjectTags.map(t => ({ value: t, label: t }))}
+          options={allProjectTags.map(t => ({ value: t, label: tagLabel(t) }))}
           value={tagFilters} onChange={setTagFilters}
           placeholder="All Tags" width="w-32" searchable
         />

@@ -16,7 +16,7 @@ import { Calendar } from '@/components/ui/calendar'
 import { Check, Bookmark, X as XIcon, ChevronDown } from 'lucide-react'
 import { pillClass, dotClass, dotOnPillClass, pillClassActive, RAG_ORDER, RAG_OPTIONS, PILL_DIMMED_CLASS } from '@/lib/colors'
 import { loadGuiSettings, buttonStyle, workItemStyle } from '@/lib/guiSettings'
-import { collectTags, tagKey } from '@/lib/tags'
+import { collectTags, tagKey, tagLabel, uniqueTags } from '@/lib/tags'
 import { fmtDate, dueDateTextClass, localToday, toLocalDateString, getUpcomingCutoff, loadUpcomingBusinessDays, type UpcomingMode, nextDayShortcut, utcTimestampToLocalDate } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { useDataLoader } from '@/hooks/useDataLoader'
@@ -619,11 +619,7 @@ export default function Prime() {
 
   // All unique tags from projects + tasks (tag fields and inline #tags) — for the tags filter dropdown
   const allProjectTags = useMemo(() => {
-    const byKey = new Map<string, string>()
-    const add = (tag: string) => { if (!byKey.has(tagKey(tag))) byKey.set(tagKey(tag), tag) }
-    for (const p of projects) projectTags(p).forEach(add)
-    for (const t of allTasks) taskTags(t).forEach(add)
-    return [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    return uniqueTags([...projects.flatMap(projectTags), ...allTasks.flatMap(taskTags)])
   }, [projects, allTasks])
 
   const projectsWithTasks = filteredProjects.filter(p => (tasksByProject.get(p.id)?.length ?? 0) > 0)
@@ -711,7 +707,7 @@ export default function Prime() {
 
         {/* Tags filter */}
         <MultiSelectFilter
-          options={allProjectTags.map(t => ({ value: t, label: t }))}
+          options={allProjectTags.map(t => ({ value: t, label: tagLabel(t) }))}
           value={tagFilters}
           onChange={setTagFilters}
           placeholder="All Tags"
@@ -1087,9 +1083,9 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
                     key={i}
                     onClick={() => addTagFilter(tag)}
                     className="inline-flex items-center px-1.5 py-0 rounded-full text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700 dark:hover:bg-gray-700 transition-colors"
-                    title={`Filter by tag: ${tag}`}
+                    title={`Filter by tag: ${tagLabel(tag)}`}
                   >
-                    {tag}
+                    {tagLabel(tag)}
                   </button>
                 ))}
                 {p.tags.length > 3 && (
