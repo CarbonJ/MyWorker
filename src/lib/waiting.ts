@@ -26,6 +26,11 @@ export function isFollowUpDue(t: Task, today: string): boolean {
   return s === 'today' || s === 'overdue'
 }
 
+/** A waiting task whose follow-up falls between two local dates (inclusive) — the Projects upcoming filters. */
+export function isFollowUpBetween(t: Task, from: string, to: string): boolean {
+  return isWaiting(t) && !!t.followUpDate && t.followUpDate >= from && t.followUpDate <= to
+}
+
 /** "Jane Smith · follow up Dec 5" */
 export function waitingLabel(t: Task): string {
   return t.followUpDate ? `${t.waitingOn} · follow up ${fmtDate(t.followUpDate)}` : t.waitingOn

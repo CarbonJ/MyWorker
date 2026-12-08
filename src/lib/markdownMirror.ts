@@ -24,6 +24,7 @@
  * Images point at the assets folder next to the mirror. Trash is left out.
  */
 
+import { formatMetricChange, metricLine, summarizeMetrics } from './metrics'
 import { parseAssetSrc } from '@/db/assets'
 import { cleanMarkdownExport } from './noteExport'
 import { parseTags } from './tags'
@@ -169,11 +170,14 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
   const projects = rows(data, 'projects')
   const tasks = rows(data, 'tasks')
   const workLog = rows(data, 'workLogEntries')
+  const metrics = rows(data, 'projectMetrics')
 
   const tasksByProject = new Map<unknown, Row[]>()
   for (const t of tasks) tasksByProject.set(t.project_id ?? null, [...(tasksByProject.get(t.project_id ?? null) ?? []), t])
   const logByProject = new Map<unknown, Row[]>()
   for (const w of workLog) logByProject.set(w.project_id, [...(logByProject.get(w.project_id) ?? []), w])
+  const metricsByProject = new Map<unknown, Row[]>()
+  for (const m of metrics) metricsByProject.set(m.project_id, [...(metricsByProject.get(m.project_id) ?? []), m])
 
   // ── Projects ──
   const stakeholderOf = new Map<string, string[]>()
@@ -194,6 +198,8 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
       ['area', label(p.product_area_id)],
       ['status', label(p.status_id)],
       ['status_comment', str(p.latest_status).trim()],
+      ['outcome', str(p.outcome).trim()],
+      ['business_value', str(p.business_value).trim()],
       ['stakeholders', stakeholders],
       ['tags', yamlTags(parseTags(str(p.tags)))],
       ['due', str(p.due_date)],
@@ -204,9 +210,21 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
     if (label(p.product_area_id)) out.push(`Area: [[${label(p.product_area_id)}]]`)
     if (stakeholders.length) out.push(`Stakeholders: ${stakeholders.map(s => `[[${s}]]`).join(', ')}`)
     if (str(p.latest_status).trim()) out.push(`**Status:** ${str(p.latest_status).trim()}`)
+    if (str(p.outcome).trim()) out.push(`**Outcome:** ${str(p.outcome).trim()}`)
+    if (str(p.business_value).trim()) out.push(`**Business value:** ${str(p.business_value).trim()}`)
     const desc = body(p.work_desc, depth, assetsFolder)
     if (desc) out.push(desc)
     const own = sortTasks(tasksByProject.get(p.id) ?? [])
+    const ownMetrics = [...(metricsByProject.get(p.id) ?? [])]
+      .sort((a, b) => str(b.metric_date).localeCompare(str(a.metric_date)) || Number(b.id) - Number(a.id))
+    if (ownMetrics.length) {
+      const totals = summarizeMetrics(ownMetrics.map(m => ({
+        id: Number(m.id), projectId: Number(m.project_id), label: str(m.label), unit: str(m.unit), value: Number(m.value),
+        date: str(m.metric_date), note: str(m.note), workLogId: null, createdAt: str(m.created_at),
+      })))
+      out.push(`## Metrics\n\n${totals.map(t => `- ${metricLine(t)}`).join('\n')}\n\n${ownMetrics.map(m =>
+        `- ${str(m.metric_date)}: ${formatMetricChange(Number(m.value), str(m.unit))} ${str(m.label)}${str(m.note).trim() ? ` — ${str(m.note).trim()}` : ''}`).join('\n')}`)
+    }
     if (own.length) out.push(`## Tasks\n\n${own.map(t => taskLine(t, depth, assetsFolder)).join('\n')}`)
     const log = [...(logByProject.get(p.id) ?? [])].sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))
     if (log.length) {

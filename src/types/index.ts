@@ -44,8 +44,33 @@ export interface Project {
   statusUpdatedAt: string | null
   /** Dashboard snooze: local date it wakes (YYYY-MM-DD), '9999-12-31' for on hold; null if not snoozed. */
   snoozedUntil: string | null
+  /** The result the project delivers, in one statement ('' = not set yet). */
+  outcome: string
+  /** Why it matters to the business, in one statement ('' = not set yet). */
+  businessValue: string
+  /** Needs a weekly update (Project Detail → Weekly update). */
+  weeklyUpdate: boolean
+  /** When the last weekly update was saved (UTC 'YYYY-MM-DD HH:MM:SS'); null if never. */
+  weeklyUpdateAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+/** A number recorded against a project ("+25 participants impacted"). */
+export interface ProjectMetric {
+  id: number
+  projectId: number
+  /** What is counted, e.g. "Participants impacted" */
+  label: string
+  /** '$' (shown before the number), or a suffix such as 'hrs' or '%'; '' for a plain count */
+  unit: string
+  value: number
+  /** Local YYYY-MM-DD the number applies to */
+  date: string
+  note: string
+  /** The work log entry it was recorded from, if any */
+  workLogId: number | null
+  createdAt: string
 }
 
 export interface WorkLogEntry {

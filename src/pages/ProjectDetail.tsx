@@ -15,11 +15,12 @@ import { toast } from 'sonner'
 import { getProjectById, updateProject, closeProject, reopenProject } from '@/db/projects'
 import { getTasksByProject, getTaskById } from '@/db/tasks'
 import { getWorkLogByProject } from '@/db/workLog'
+import { getMetricsByProject } from '@/db/metrics'
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import { getBacklinks } from '@/db/notebook'
 import { getMentions } from '@/db/links'
 import type { TagRef } from '@/db/tags'
-import type { Project, Task, WorkLogEntry, DropdownOption, NotebookBacklink } from '@/types'
+import type { Project, Task, WorkLogEntry, DropdownOption, NotebookBacklink, ProjectMetric } from '@/types'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { TaskModal } from '@/components/TaskModal'
@@ -28,6 +29,7 @@ import { ProjectHeader } from '@/components/project/ProjectHeader'
 import { TaskPane, type SortEntry, type TaskSortField } from '@/components/project/TaskPane'
 import { WorkLogPane } from '@/components/project/WorkLogPane'
 import { SplitPane } from '@/components/project/SplitPane'
+import { WeeklyUpdateDialog } from '@/components/project/WeeklyUpdateDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 
 const LS_TASK_FILTER_STATUSES = 'myworker:pd-filter-statuses'
@@ -55,6 +57,7 @@ export default function ProjectDetail() {
   const [project,        setProject]        = useState<Project | null>(null)
   const [tasks,          setTasks]          = useState<Task[]>([])
   const [workLog,        setWorkLog]        = useState<WorkLogEntry[]>([])
+  const [metrics,        setMetrics]        = useState<ProjectMetric[]>([])
   const [notebookRefs,   setNotebookRefs]   = useState<NotebookBacklink[]>([])
   const [mentions,       setMentions]       = useState<TagRef[]>([])
   const [priorities,     setPriorities]     = useState<DropdownOption[]>([])
@@ -74,6 +77,7 @@ export default function ProjectDetail() {
 
   // ── Edit project modal ────────────────────────────────────────────────────
   const [editModalOpen, setEditModalOpen] = useState(false)
+  const [weeklyOpen,    setWeeklyOpen]    = useState(false)
 
   // ── Task modal ────────────────────────────────────────────────────────────
   const [taskModalOpen, setTaskModalOpen] = useState(false)
@@ -87,10 +91,11 @@ export default function ProjectDetail() {
   // ── Load ──────────────────────────────────────────────────────────────────
   const load = useCallback(async () => {
     try {
-      const [p, ts, wl, pris, areas, statuses] = await Promise.all([
+      const [p, ts, wl, ms, pris, areas, statuses] = await Promise.all([
         getProjectById(projectId),
         getTasksByProject(projectId),
         getWorkLogByProject(projectId),
+        getMetricsByProject(projectId),
         getDropdownOptions('priority'),
         getDropdownOptions('product_area'),
         getDropdownOptions('project_status'),
@@ -99,6 +104,7 @@ export default function ProjectDetail() {
       setProject(p)
       setTasks(ts)
       setWorkLog(wl)
+      setMetrics(ms)
       setPriorities(pris)
       setProductAreas(areas)
       setProjectStatuses(statuses)
@@ -211,11 +217,14 @@ export default function ProjectDetail() {
         productAreas={productAreas}
         projectStatuses={projectStatuses}
         tasks={tasks}
+        metrics={metrics}
         isArchived={isArchived}
         onSaveField={saveField}
         onMarkComplete={markComplete}
         onReopen={handleReopen}
         onEdit={() => setEditModalOpen(true)}
+        onMetricsChanged={load}
+        onWeeklyUpdate={() => setWeeklyOpen(true)}
       />
 
       <SplitPane
@@ -254,6 +263,17 @@ export default function ProjectDetail() {
         onClose={() => setEditModalOpen(false)}
         onSaved={() => { setEditModalOpen(false); load() }}
       />
+
+      {weeklyOpen && (
+        <WeeklyUpdateDialog
+          project={project}
+          tasks={tasks}
+          workLog={workLog}
+          metrics={metrics}
+          onClose={() => setWeeklyOpen(false)}
+          onSaved={load}
+        />
+      )}
 
       <TaskModal
         projectId={projectId}

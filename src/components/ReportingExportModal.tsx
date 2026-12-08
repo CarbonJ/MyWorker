@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import type { Project, DropdownOption, WorkLogEntry, Task } from '@/types'
+import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric } from '@/types'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
@@ -9,6 +9,8 @@ import { Separator } from '@/components/ui/separator'
 import { renderTemplate } from '@/lib/reportTemplate'
 import { localToday } from '@/lib/utils'
 import { escapeCsv } from '@/lib/csv'
+import { metricLine, summarizeMetrics } from '@/lib/metrics'
+import { weekStart } from '@/lib/weeklyUpdate'
 import briefTemplateRaw from '@/templates/report-brief.md?raw'
 import detailedTemplateRaw from '@/templates/report-detailed.md?raw'
 
@@ -23,6 +25,7 @@ interface Props {
   projectStatuses: DropdownOption[]
   allTasks: Task[]
   allWorkLog: WorkLogEntry[]
+  allMetrics: ProjectMetric[]
   exportFormat: 'brief' | 'detailed'
   onExportFormatChange: (fmt: 'brief' | 'detailed') => void
 }
@@ -151,6 +154,7 @@ function buildCsv(
   projectStatuses: Props['projectStatuses'],
   allTasks: Props['allTasks'],
   allWorkLog: Props['allWorkLog'],
+  allMetrics: Props['allMetrics'],
 ): string {
   const latestLog = new Map<number, (typeof allWorkLog)[0]>()
   for (const e of allWorkLog) {
@@ -163,7 +167,8 @@ function buildCsv(
       openCount.set(t.projectId, (openCount.get(t.projectId) ?? 0) + 1)
   }
   const today = localToday()
-  const headers = ['Work Item','RAG','Area','Priority','Status','Status Comment','Days Stale','Open Tasks','Latest Update Date','Latest Update Note']
+  const thisWeek = weekStart(today)
+  const headers = ['Work Item','Outcome','Business Value','Metrics','RAG','Area','Priority','Status','Status Comment','Days Stale','Open Tasks','Latest Update Date','Latest Update Note']
   const rows = projects.map(p => {
     const log = latestLog.get(p.id)
     const logDate = log ? log.createdAt.slice(0, 10) : ''
@@ -172,6 +177,9 @@ function buildCsv(
       : ''
     return [
       escapeCsv(p.workItem),
+      escapeCsv(p.outcome),
+      escapeCsv(p.businessValue),
+      escapeCsv(summarizeMetrics(allMetrics.filter(m => m.projectId === p.id), thisWeek).map(metricLine).join('; ')),
       escapeCsv(p.ragStatus),
       escapeCsv(productAreas.find(a => a.id === p.productAreaId)?.label ?? ''),
       escapeCsv(priorities.find(pr => pr.id === p.priorityId)?.label ?? ''),
@@ -187,14 +195,14 @@ function buildCsv(
 }
 
 export function ReportingExportModal({
-  open, onClose, projects, productAreas, priorities, projectStatuses, allTasks, allWorkLog,
+  open, onClose, projects, productAreas, priorities, projectStatuses, allTasks, allWorkLog, allMetrics,
   exportFormat, onExportFormatChange,
 }: Props) {
   const [selectedProjects, setSelectedProjects] = useState<Set<string>>(new Set())
   const [selectedAreas, setSelectedAreas] = useState<Set<string>>(new Set())
   const [clipboardCopied, setClipboardCopied] = useState(false)
 
-  const renderOpts = { priorities, productAreas, projectStatuses, allTasks, allWorkLog }
+  const renderOpts = { priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics }
   const tmpl = template(exportFormat)
   const date = localToday()
 
@@ -303,7 +311,7 @@ export function ReportingExportModal({
           <Button
             variant="outline"
             onClick={() => downloadCsv(
-              buildCsv(projects, productAreas, priorities, projectStatuses, allTasks, allWorkLog),
+              buildCsv(projects, productAreas, priorities, projectStatuses, allTasks, allWorkLog, allMetrics),
               `report-all-${date}.csv`,
             )}
           >

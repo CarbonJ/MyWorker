@@ -27,6 +27,7 @@ import { ProjectModal } from '@/components/ProjectModal'
 import { CalendarIcon, RotateCcw, RefreshCw } from 'lucide-react'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { WaitingChip } from '@/components/WaitingChip'
+import { isFollowUpBetween, isFollowUpDue } from '@/lib/waiting'
 
 interface PageData {
   projects: Project[]
@@ -260,15 +261,16 @@ export default function Prime() {
     const q = query.trim().toLowerCase()
     for (const t of allTasks) {
       if (t.projectId === null || t.status === 'done') continue
-      // Due filter: hide tasks with no active due date AND no started start date (unless show-all enabled)
+      // Due filter: hide tasks with no active due date, started start date or due follow-up (unless show-all enabled)
       if (dueFilter && !dueFilterShowAll &&
           (!t.dueDate || t.dueDate > today) &&
-          (!t.startDate || t.startDate > today)) continue
-      // Upcoming filter: include tasks where dueDate OR startDate falls within the window
+          (!t.startDate || t.startDate > today) &&
+          !isFollowUpDue(t, today)) continue
+      // Upcoming filter: include tasks where dueDate, startDate OR follow-up falls within the window
       if (upcomingMode && upcomingCutoff) {
         const dueFits = !!t.dueDate && t.dueDate >= today && t.dueDate <= upcomingCutoff
         const startFits = !!t.startDate && t.startDate >= today && t.startDate <= upcomingCutoff
-        if (!dueFits && !startFits) continue
+        if (!dueFits && !startFits && !isFollowUpBetween(t, today, upcomingCutoff)) continue
       }
       if (q && !(
         t.title.toLowerCase().includes(q) ||
@@ -297,14 +299,14 @@ export default function Prime() {
     return ids
   }, [allTasks, activeProjectIds])
 
-  /** Projects with at least one due/overdue open task, or an open task whose start date has arrived */
+  /** Projects with at least one due/overdue open task, an open task whose start date has arrived, or a due follow-up */
   const projectsWithDueTasks = useMemo(() => {
     const today = localToday()
     const ids = new Set<number>()
     for (const t of allTasks) {
       if (t.projectId === null || t.status === 'done') continue
       if (!activeProjectIds.has(t.projectId)) continue
-      if ((t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today))
+      if ((t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today) || isFollowUpDue(t, today))
         ids.add(t.projectId)
     }
     return ids
@@ -315,7 +317,7 @@ export default function Prime() {
     return allTasks.filter(t =>
       t.status !== 'done' &&
       (t.projectId === null || activeProjectIds.has(t.projectId)) &&
-      ((t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today))
+      ((t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today) || isFollowUpDue(t, today))
     ).length
   }, [allTasks, activeProjectIds])
 
@@ -371,7 +373,7 @@ export default function Prime() {
       )
     } else if (dueFilter) {
       list = list.filter(t => t.status !== 'done' && (
-        (t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today)
+        (t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today) || isFollowUpDue(t, today)
       ))
     } else if (upcomingMode) {
       const upcomingCutoff = getUpcomingCutoff(upcomingMode, upcomingBusinessDays)
@@ -379,7 +381,7 @@ export default function Prime() {
         if (t.status === 'done') return false
         const dueFits = !!t.dueDate && t.dueDate >= today && t.dueDate <= upcomingCutoff
         const startFits = !!t.startDate && t.startDate >= today && t.startDate <= upcomingCutoff
-        return dueFits || startFits
+        return dueFits || startFits || isFollowUpBetween(t, today, upcomingCutoff)
       })
     } else {
       // Area filter — skipped when inbox is active (inbox tasks have no area by definition)

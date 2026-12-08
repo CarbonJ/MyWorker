@@ -9,6 +9,9 @@ _Generated {{date}}_
 
 | Field | Value |
 |---|---|
+| Outcome | {{outcome}} |
+| Business Value | {{businessValue}} |
+| Metrics | {{metrics}} |
 | RAG | {{RAG_EMOJI}} {{ragStatus}} |
 | Status | {{projectStatus}} |
 | Priority | {{priority}} |

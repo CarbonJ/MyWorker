@@ -9,7 +9,7 @@ function makeProject(over: Partial<Project> & { id: number; workItem: string }):
   return {
     workDescription: '', ragStatus: 'Green', priorityId: null, latestStatus: '',
     productAreaId: null, statusId: null, stakeholders: [], tags: [], dueDate: null,
-    isArchived: false, archivedAt: null, reviewedAt: null, statusUpdatedAt: null, snoozedUntil: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00',
+    isArchived: false, archivedAt: null, reviewedAt: null, statusUpdatedAt: null, snoozedUntil: null, outcome: 'Outcome', businessValue: 'Value', weeklyUpdate: false, weeklyUpdateAt: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00',
     ...over,
   }
 }

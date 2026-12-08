@@ -83,6 +83,8 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     if (data.savedViews) await exec(sqlite, db, 'DELETE FROM saved_views')
     if (data.journalEntries) await exec(sqlite, db, 'DELETE FROM journal_entries')
     if (data.trash) await exec(sqlite, db, 'DELETE FROM trash')
+    // Metrics cascade with their projects; cleared explicitly all the same
+    await exec(sqlite, db, 'DELETE FROM project_metrics')
 
     // Restore dropdown options first (projects reference them)
     for (const opt of data.dropdownOptions ?? []) {
@@ -100,8 +102,9 @@ export async function restoreFromData(raw: unknown): Promise<void> {
       await exec(sqlite, db,
         `INSERT INTO projects
            (id, work_item, work_desc, rag_status, priority_id, latest_status,
-            product_area_id, status_id, due_date, is_archived, archived_at, reviewed_at, status_updated_at, snoozed_until, stakeholders, linked_jiras, tags, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            product_area_id, status_id, due_date, is_archived, archived_at, reviewed_at, status_updated_at, snoozed_until, stakeholders, linked_jiras, tags,
+            outcome, business_value, weekly_update, weekly_update_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           p.id as number, p.work_item as string, p.work_desc as string,
           p.rag_status as string, p.priority_id as number | null,
@@ -115,6 +118,10 @@ export async function restoreFromData(raw: unknown): Promise<void> {
           (p.snoozed_until as string | null | undefined) ?? null,
           p.stakeholders as string, (p.linked_jiras as string | undefined) ?? '',
           (p.tags as string | undefined) ?? '',
+          (p.outcome as string | undefined) ?? '',
+          (p.business_value as string | undefined) ?? '',
+          (p.weekly_update as number | undefined) ?? 0,
+          (p.weekly_update_at as string | null | undefined) ?? null,
           p.created_at as string, p.updated_at as string,
         ],
       )
@@ -164,6 +171,21 @@ export async function restoreFromData(raw: unknown): Promise<void> {
           (t.waiting_on as string | undefined) ?? '',
           (t.follow_up_date as string | null | undefined) ?? null,
           t.created_at as string, t.updated_at as string,
+        ],
+      )
+    }
+
+    // Restore project metrics
+    for (const m of data.projectMetrics ?? []) {
+      await exec(sqlite, db,
+        `INSERT INTO project_metrics (id, project_id, label, unit, value, metric_date, note, work_log_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')))`,
+        [
+          m.id as number, m.project_id as number, m.label as string,
+          (m.unit as string | undefined) ?? '', m.value as number, m.metric_date as string,
+          (m.note as string | undefined) ?? '',
+          (m.work_log_id as number | null | undefined) ?? null,
+          (m.created_at as string | null | undefined) ?? null,
         ],
       )
     }

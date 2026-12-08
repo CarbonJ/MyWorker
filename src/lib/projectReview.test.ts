@@ -8,7 +8,7 @@ const TODAY = '2026-12-01'
 const project = (over: Partial<Project> = {}): Project => ({
   id: 1, workItem: 'P', workDescription: '', ragStatus: 'Green', priorityId: null, latestStatus: '',
   productAreaId: null, statusId: null, stakeholders: [], tags: [], dueDate: null, isArchived: false,
-  archivedAt: null, reviewedAt: null, statusUpdatedAt: null, snoozedUntil: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
+  archivedAt: null, reviewedAt: null, statusUpdatedAt: null, snoozedUntil: null, outcome: 'Outcome', businessValue: 'Value', weeklyUpdate: false, weeklyUpdateAt: null, createdAt: '2026-01-01 00:00:00', updatedAt: '2026-01-01 00:00:00', ...over,
 })
 const task = (over: Partial<Task> = {}): Task => ({
   id: 1, projectId: 1, productAreaId: null, title: 'T', description: '', notes: '', status: 'open', priorityId: null,
@@ -118,5 +118,24 @@ describe('waiting on', () => {
   it('ignores follow-ups still to come, and done tasks', () => {
     expect(kinds(project(), [task({ waitingOn: 'Jane', followUpDate: '2026-12-05' })], logs)).toEqual([])
     expect(kinds(project(), [task(), task({ id: 2, status: 'done', waitingOn: 'Jane', followUpDate: '2026-11-20' })], logs)).toEqual([])
+  })
+})
+
+describe('project focus and weekly updates', () => {
+  const logs = [log('2026-11-30 09:00:00')]
+
+  it('flags a project missing its outcome or business value', () => {
+    expect(attentionReasons(project({ outcome: '', businessValue: ' ' }), indexActivity([task()], logs), TODAY, NOW).map(reasonLabel))
+      .toEqual(['No outcome or business value'])
+    expect(attentionReasons(project({ businessValue: '' }), indexActivity([task()], logs), TODAY, NOW).map(reasonLabel))
+      .toEqual(['No business value'])
+  })
+
+  it('flags a weekly-update project with no update this week (weeks start Monday)', () => {
+    // TODAY is Tuesday 1 Dec 2026; that week started Monday 30 Nov
+    expect(kinds(project({ weeklyUpdate: true }), [task()], logs)).toEqual(['weekly_update'])
+    expect(kinds(project({ weeklyUpdate: true, weeklyUpdateAt: '2026-11-27 09:00:00' }), [task()], logs)).toEqual(['weekly_update'])
+    expect(kinds(project({ weeklyUpdate: true, weeklyUpdateAt: '2026-11-30 15:00:00' }), [task()], logs)).toEqual([])
+    expect(kinds(project({ weeklyUpdateAt: null }), [task()], logs)).toEqual([])
   })
 })

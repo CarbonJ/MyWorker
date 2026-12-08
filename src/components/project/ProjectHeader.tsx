@@ -8,10 +8,11 @@
 
 import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Project, DropdownOption, Task } from '@/types'
+import type { Project, DropdownOption, Task, ProjectMetric } from '@/types'
 import { RagBadge } from '@/components/RagBadge'
 import { WikiLinkContent } from '@/components/WikiLinkContent'
 import { ProjectStats } from '@/components/project/ProjectStats'
+import { ProjectMetrics } from '@/components/project/ProjectMetrics'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -20,6 +21,7 @@ import { usePinnedView } from '@/contexts/PinnedViewContext'
 import { pillClass, dotClass, dotOnPillClass, RAG_OPTIONS } from '@/lib/colors'
 import { DESC_EXPAND_CHAR_THRESHOLD, DESC_EXPAND_LINE_THRESHOLD } from '@/lib/constants'
 import { localToday } from '@/lib/utils'
+import { isWeeklyUpdateDue } from '@/lib/weeklyUpdate'
 import { tagLabel } from '@/lib/tags'
 
 const COLLAPSED_KEY = 'myworker:header-collapsed'
@@ -30,17 +32,64 @@ interface Props {
   productAreas: DropdownOption[]
   projectStatuses: DropdownOption[]
   tasks: Task[]
+  metrics: ProjectMetric[]
   isArchived: boolean
   onSaveField: (patch: Partial<Omit<Project, 'id'>>) => void
   onMarkComplete: () => void
   onReopen: () => void
   onEdit: () => void
+  onMetricsChanged: () => void
+  onWeeklyUpdate: () => void
+}
+
+/**
+ * One Project focus statement (Outcome / Business Value), edited in place.
+ * Empty shows as an amber prompt: every project is expected to have both.
+ */
+function FocusField({ label, value, placeholder, onSave }: {
+  label: string
+  value: string
+  placeholder: string
+  onSave: (value: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  const commit = () => {
+    setEditing(false)
+    if (draft.trim() !== value) onSave(draft.trim())
+  }
+
+  return (
+    <div
+      className={`px-2.5 py-1 rounded-md cursor-text flex items-baseline gap-1 ${value ? 'bg-muted' : 'bg-amber-500/10 border border-dashed border-amber-400/60'}`}
+      onClick={() => { if (!editing) { setDraft(value); setEditing(true) } }}
+    >
+      <span className="font-medium shrink-0">{label}: </span>
+      {editing ? (
+        <Input
+          autoFocus
+          spellCheck
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(false) }}
+          placeholder={placeholder}
+          className="h-6 px-1 py-0 text-sm border-0 shadow-none bg-transparent focus-visible:ring-0 inline-block w-full"
+        />
+      ) : value ? (
+        <span className="text-muted-foreground">{value}</span>
+      ) : (
+        <span className="italic text-amber-700 dark:text-amber-400">{placeholder} — click to add</span>
+      )}
+    </div>
+  )
 }
 
 
 export function ProjectHeader({
-  project, priorities, productAreas, projectStatuses, tasks,
-  isArchived, onSaveField, onMarkComplete, onReopen, onEdit,
+  project, priorities, productAreas, projectStatuses, tasks, metrics,
+  isArchived, onSaveField, onMarkComplete, onReopen, onEdit, onMetricsChanged, onWeeklyUpdate,
 }: Props) {
   const navigate = useNavigate()
   const { pin } = usePinnedView()
@@ -71,6 +120,7 @@ export function ProjectHeader({
 
   const today = localToday()
   const isProjectOverdue = !isArchived && !!project.dueDate && project.dueDate < today
+  const weeklyDue = isWeeklyUpdateDue(project, today)
 
   // ── Collapsed bar ────────────────────────────────────────────────────────
   if (collapsed) {
@@ -136,6 +186,15 @@ export function ProjectHeader({
             <Button variant="outline" size="sm" onClick={onEdit} className="shrink-0">
               Edit
             </Button>
+            {!isArchived && (
+              <Button
+                variant="outline" size="sm" onClick={onWeeklyUpdate}
+                className={`shrink-0 ${weeklyDue ? 'border-amber-400 text-amber-700 dark:text-amber-400' : ''}`}
+                title={weeklyDue ? 'This week\'s update is due' : 'Draft a weekly update: problem, why it matters, what changed, what\'s next'}
+              >
+                Weekly update{weeklyDue && ' •'}
+              </Button>
+            )}
             {isArchived ? (
               <Button size="sm" variant="success-outline" onClick={onReopen} className="shrink-0">
                 ↩ Reopen
@@ -185,6 +244,16 @@ export function ProjectHeader({
               <span className="text-muted-foreground">{project.latestStatus || <span className="italic text-muted-foreground/60">click to add…</span>}</span>
             )}
           </div>
+
+          {/* Project focus — the two statements reports lead with */}
+          <FocusField
+            label="Outcome" value={project.outcome} placeholder="The result this project delivers"
+            onSave={v => onSaveField({ outcome: v })}
+          />
+          <FocusField
+            label="Business value" value={project.businessValue} placeholder="Why it matters to the business"
+            onSave={v => onSaveField({ businessValue: v })}
+          />
 
           {/* RAG + Priority + Area + Project Status — all inline-editable */}
           <div className="flex items-center gap-2 flex-wrap">
@@ -336,7 +405,10 @@ export function ProjectHeader({
         </div>
 
         {/* RIGHT: Stats & Metrics */}
-        <ProjectStats tasks={tasks} project={project} />
+        <div className="self-start space-y-2 min-w-0">
+          <ProjectStats tasks={tasks} project={project} />
+          <ProjectMetrics projectId={project.id} metrics={metrics} onChanged={onMetricsChanged} />
+        </div>
 
       </div>
     </div>

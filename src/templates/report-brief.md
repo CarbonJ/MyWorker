@@ -4,6 +4,9 @@ _Generated {{date}}_
 ## {{Area}}
 ### {{workItem}}
 
+🎯 **{{outcome}}** — {{businessValue}}
+{{metricsLine}}
+
  {{RAG_EMOJI}} | *{{Status}}* | *{{Priority}}* : **{{latestStatus}}**
 
 ---

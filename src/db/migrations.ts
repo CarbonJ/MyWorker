@@ -48,6 +48,35 @@ const TASKS_UPDATED_AT_TRIGGER = `
       END;
 `
 
+/** Edits that bump projects.updated_at (reviews, snoozes and status/update timestamps don't). */
+const PROJECTS_UPDATED_AT_TRIGGER = `
+      DROP TRIGGER IF EXISTS projects_updated_at;
+      CREATE TRIGGER projects_updated_at
+      AFTER UPDATE OF work_item, work_desc, rag_status, priority_id, latest_status,
+        product_area_id, status_id, due_date, is_archived, stakeholders, linked_jiras, tags,
+        outcome, business_value, weekly_update
+      ON projects
+      BEGIN
+        UPDATE projects SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+`
+
+/** Shared by migration 35 and ensureColumns(). */
+const PROJECT_METRICS_TABLE = `
+      CREATE TABLE IF NOT EXISTS project_metrics (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        label       TEXT    NOT NULL,
+        unit        TEXT    NOT NULL DEFAULT '',
+        value       REAL    NOT NULL,
+        metric_date TEXT    NOT NULL,
+        note        TEXT    NOT NULL DEFAULT '',
+        work_log_id INTEGER,
+        created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_project_metrics_project ON project_metrics(project_id);
+`
+
 export const ARCHIVED_AT_BACKFILL = `
   UPDATE projects
     SET archived_at = COALESCE(
@@ -814,6 +843,25 @@ const migrations: Migration[] = [
       UPDATE projects SET status_updated_at = updated_at;
     `,
   },
+  {
+    version: 35,
+    up: `
+      -- Project focus: the outcome the project delivers and its business value
+      -- (one statement each), and whether it needs a weekly update. These are
+      -- edits, so the updated_at trigger is recreated with them. weekly_update_at
+      -- (when the last weekly update was saved) is not an edit.
+      ALTER TABLE projects ADD COLUMN outcome TEXT NOT NULL DEFAULT '';
+      ALTER TABLE projects ADD COLUMN business_value TEXT NOT NULL DEFAULT '';
+      ALTER TABLE projects ADD COLUMN weekly_update INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE projects ADD COLUMN weekly_update_at TEXT;
+      ${PROJECTS_UPDATED_AT_TRIGGER}
+
+      -- Metrics: dated numbers recorded against a project ("+25 participants
+      -- impacted"). work_log_id optionally points at the entry it came from
+      -- (no foreign key: the entry may be in the Trash).
+      ${PROJECT_METRICS_TABLE}
+    `,
+  },
 ]
 
 /**
@@ -829,9 +877,14 @@ const REQUIRED_COLUMNS: { table: string; column: string; definition: string; bac
   { table: 'dropdown_options', column: 'is_hold', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'tasks', column: 'waiting_on', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'tasks', column: 'follow_up_date', definition: 'TEXT' },
+  { table: 'projects', column: 'outcome', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'projects', column: 'business_value', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'projects', column: 'weekly_update', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { table: 'projects', column: 'weekly_update_at', definition: 'TEXT' },
 ]
 
 async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
+  await exec(sqlite, db, PROJECT_METRICS_TABLE)
   for (const { table, column, definition, backfill } of REQUIRED_COLUMNS) {
     const cols = await exec(sqlite, db, `PRAGMA table_info(${table});`)
     if (cols.some(c => c.name === column)) continue
@@ -844,6 +897,12 @@ async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
   if (!String(trigger[0]?.sql ?? '').includes('follow_up_date')) {
     console.warn('[MyWorker] Recreating the tasks updated_at trigger')
     await exec(sqlite, db, TASKS_UPDATED_AT_TRIGGER)
+  }
+  // …and the projects one the project focus columns
+  const projectTrigger = await exec(sqlite, db, `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'projects_updated_at';`)
+  if (!String(projectTrigger[0]?.sql ?? '').includes('business_value')) {
+    console.warn('[MyWorker] Recreating the projects updated_at trigger')
+    await exec(sqlite, db, PROJECTS_UPDATED_AT_TRIGGER)
   }
 }
 

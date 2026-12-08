@@ -15,6 +15,7 @@ const data = {
       priority_id: 1, product_area_id: 2, status_id: 3, latest_status: 'Waiting on legal',
       stakeholders: '[{"name":"Jane Smith"}]', tags: '["vendor","risk review"]', due_date: '2026-12-01',
       is_archived: 0, created_at: '2026-11-01 09:00:00', updated_at: '2026-11-24 10:00:00',
+      outcome: 'Every vendor reviewed on time', business_value: 'Lower third-party risk',
     },
     { id: 11, work_item: 'Q3: Audit', work_desc: '', rag_status: 'Green', is_archived: 1, archived_at: '2026-10-01 12:00:00', stakeholders: '', tags: '' },
   ],
@@ -27,6 +28,10 @@ const data = {
   workLogEntries: [
     { id: 1, project_id: 10, note: 'Older note', created_at: '2026-11-02 09:00:00' },
     { id: 2, project_id: 10, note: 'Pic ![shot](asset://img-1.png?w=50)', created_at: '2026-11-24 09:00:00' },
+  ],
+  projectMetrics: [
+    { id: 1, project_id: 10, label: 'Vendors reviewed', unit: '', value: 4, metric_date: '2026-11-10', note: '' },
+    { id: 2, project_id: 10, label: 'Vendors reviewed', unit: '', value: 3, metric_date: '2026-11-20', note: 'Batch two' },
   ],
   contacts: [{ id: 1, name: 'Jane Smith', role: 'Counsel', group_name: 'Legal', notes: 'Prefers email', whos_who: '', tags: 'legal, vendor' }],
   notebookPages: [
@@ -66,6 +71,13 @@ describe('markdown mirror', () => {
     expect(p).toContain('- [ ] Send questionnaire 🔁 recurring 📅 2026-11-28\n    line one\n    line two')
     expect(p).toMatch(/- \[x\] Kick-off ✅ 2026-11-2\d/)
     expect(p.indexOf('Pic ')).toBeLessThan(p.indexOf('Older note'))
+  })
+
+  it('writes the project focus and metrics', () => {
+    const p = files.get('Projects/Vendor Risk Review.md')!
+    expect(p).toContain('outcome: "Every vendor reviewed on time"\nbusiness_value: "Lower third-party risk"')
+    expect(p).toContain('**Outcome:** Every vendor reviewed on time\n\n**Business value:** Lower third-party risk')
+    expect(p).toContain('## Metrics\n\n- Vendors reviewed: 7\n\n- 2026-11-20: +3 Vendors reviewed — Batch two\n- 2026-11-10: +4 Vendors reviewed')
   })
 
   it('points images at the assets folder', () => {

@@ -16,6 +16,9 @@ import {
   type BrokenLink, type ArchivedOpenTask, type EmptyNote, type DuplicateContacts, type UnusedOption, type SimilarTags,
 } from '@/db/health'
 import { deleteDropdownOption } from '@/db/dropdownOptions'
+import { getAllProjects } from '@/db/projects'
+import { missingFocus } from '@/lib/projectReview'
+import type { Project } from '@/types'
 import { listFolderLeftovers, tidyFolderLeftovers, SNAPSHOT_FOLDER, LEFTOVER_FOLDER, type FolderLeftover } from '@/db'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { recordRoute } from '@/lib/refRoutes'
@@ -35,6 +38,8 @@ interface Report {
   similarTags: SimilarTags[]
   spacedTags: string[]
   leftovers: FolderLeftover[]
+  /** Active projects missing an Outcome or Business Value */
+  unfocused: Project[]
 }
 
 const OPTION_LABEL: Record<UnusedOption['type'], string> = { priority: 'Priority', product_area: 'Area', project_status: 'Status' }
@@ -85,11 +90,13 @@ export default function DataHealthPage() {
 
   const load = useCallback(async () => {
     try {
-      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers] = await Promise.all([
+      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, projects] = await Promise.all([
         findBrokenLinks(), findOpenTasksInArchivedProjects(), findEmptyNotes(), findDuplicateContacts(),
-        findUnusedOptions(), findSimilarTags(), findSpacedTags(), listFolderLeftovers().catch(() => []),
+        findUnusedOptions(), findSimilarTags(), findSpacedTags(), listFolderLeftovers().catch(() => []), getAllProjects(),
       ])
-      setReport({ brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers })
+      const unfocused = projects.filter(p => missingFocus(p).length > 0)
+        .sort((a, b) => a.workItem.localeCompare(b.workItem, undefined, { sensitivity: 'base' }))
+      setReport({ brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, unfocused })
     } catch (err) {
       toast.error(`Data Health check failed: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -123,7 +130,8 @@ export default function DataHealthPage() {
   const brokenLinks = showJournalLinks ? report.brokenLinks : report.brokenLinks.filter(l => !isPlannedNote(l))
 
   const issues = brokenLinks.length + report.archivedTasks.length + report.emptyNotes.length +
-    report.duplicates.length + report.unusedOptions.length + report.similarTags.length + report.spacedTags.length + report.leftovers.length
+    report.duplicates.length + report.unusedOptions.length + report.similarTags.length + report.spacedTags.length + report.leftovers.length +
+    report.unfocused.length
 
   const rowBtn = 'text-left text-sm hover:underline truncate'
 
@@ -214,6 +222,22 @@ export default function DataHealthPage() {
           <datalist id="health-entity-names">
             {entities.map(e => <option key={`${e.type}-${e.id}`} value={e.name} />)}
           </datalist>
+        </Section>
+
+        {/* ── Projects missing their focus ── */}
+        <Section icon={ENTITY_ICONS.project} title="Projects without an outcome or business value" count={report.unfocused.length}
+          hint="Every project should say what it delivers (Outcome) and why it matters (Business Value); reports lead with them. Open a project and click the empty field in its header to fill it in.">
+          <ul className="divide-y">
+            {report.unfocused.map(p => (
+              <li key={p.id} className="py-1.5 flex items-center gap-2">
+                <ENTITY_ICONS.project className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <button type="button" className={rowBtn} onClick={() => navigate(`/projects/${p.id}`)}>{p.workItem}</button>
+                <span className="text-xs text-muted-foreground truncate">
+                  · missing {missingFocus(p).map(k => k === 'outcome' ? 'outcome' : 'business value').join(' and ')}
+                </span>
+              </li>
+            ))}
+          </ul>
         </Section>
 
         {/* ── Open tasks in archived projects ── */}

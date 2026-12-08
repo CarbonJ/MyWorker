@@ -16,6 +16,7 @@ export const GUARDED_TABLES: { key: string; label: string }[] = [
   { key: 'notebookPages', label: 'Notes' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'journalEntries', label: 'Journal entries' },
+  { key: 'projectMetrics', label: 'Metrics' },
 ]
 
 /** Record counts per guarded table, plus `inTrash` (records held in the Trash). */
@@ -37,11 +38,11 @@ export interface DataDrop {
   tables: { key: string; label: string; before: number; after: number }[]
 }
 
-/** Records a trash row holds: the item itself, plus a project's tasks and log entries. */
+/** Records a trash row holds: the item itself, plus a project's tasks, log entries and metrics. */
 function trashRecords(row: unknown): number {
   try {
     const payload = JSON.parse(String((row as { payload?: unknown }).payload ?? '{}'))
-    return 1 + (payload.tasks?.length ?? 0) + (payload.workLogEntries?.length ?? 0)
+    return 1 + (payload.tasks?.length ?? 0) + (payload.workLogEntries?.length ?? 0) + (payload.metrics?.length ?? 0)
   } catch {
     return 1
   }

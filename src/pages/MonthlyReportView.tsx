@@ -3,8 +3,12 @@ import { ReportRangeTabs } from '@/components/ReportRangeTabs'
 import { getWorkLogByDateRange, type WorkLogEntryWithProject } from '@/db/workLog'
 import { getLinkedNotebookEntriesByDateRange, type LinkedNotebookEntry } from '@/db/notebook'
 import { WikiLinkContent } from '@/components/WikiLinkContent'
+import { ReportProjectFocus } from '@/components/ReportProjectFocus'
+import { buildReportFocus, focusTextLines, projectsWithMetricChanges, type ReportFocus } from '@/lib/reportFocus'
+import { getAllProjectsIncludingArchived } from '@/db/projects'
+import { getAllMetrics } from '@/db/metrics'
 import { RagBadge } from '@/components/RagBadge'
-import type { RagStatus } from '@/types'
+import type { Project, RagStatus } from '@/types'
 import { ChevronLeft, ChevronRight, Copy, Check, FileText } from 'lucide-react'
 import { ENTITY_ICONS } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
@@ -102,7 +106,7 @@ function mergeGroups(workLog: WorkLogEntryWithProject[], notebooks: LinkedNotebo
 
 // ── clipboard text builder ────────────────────────────────────────────────────
 
-function buildPlainText(groups: ProjectGroup[], monthLabel: string): string {
+function buildPlainText(groups: ProjectGroup[], monthLabel: string, focus: Map<number, ReportFocus>): string {
   const lines: string[] = [
     'MONTHLY STATUS REPORT',
     `Month of ${monthLabel}`,
@@ -112,6 +116,7 @@ function buildPlainText(groups: ProjectGroup[], monthLabel: string): string {
     lines.push('─'.repeat(48))
     lines.push(`${g.projectName}  [${g.ragStatus.toUpperCase()}]`)
     if (g.latestStatus) lines.push(`Status: ${g.latestStatus}`)
+    lines.push(...focusTextLines(focus.get(g.projectId)))
     lines.push('')
     for (const e of g.entries) {
       const date = formatEntryDate(e.createdAt)
@@ -154,6 +159,8 @@ export default function MonthlyReportView() {
   const [monthStart, setMonthStart] = useState(() => getMonthStart(today))
   const [entries, setEntries] = useState<WorkLogEntryWithProject[]>([])
   const [notebooks, setNotebooks] = useState<LinkedNotebookEntry[]>([])
+  const [focus, setFocus] = useState<Map<number, ReportFocus>>(new Map())
+  const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
 
@@ -170,11 +177,27 @@ export default function MonthlyReportView() {
     Promise.all([
       getWorkLogByDateRange(startStr, endStr),
       getLinkedNotebookEntriesByDateRange(startStr, endStr),
-    ]).then(([wl, nb]) => { setEntries(wl); setNotebooks(nb) })
+      getAllProjectsIncludingArchived(),
+      getAllMetrics(),
+    ]).then(([wl, nb, ps, ms]) => {
+      setEntries(wl)
+      setNotebooks(nb)
+      setProjects(ps)
+      setFocus(buildReportFocus(ps, ms, startStr, endStr))
+    })
       .finally(() => setLoading(false))
   }, [startStr, endStr])
 
-  const groups = mergeGroups(entries, notebooks)
+  const groups = useMemo(() => {
+    const merged = mergeGroups(entries, notebooks)
+    // Projects whose only news this period is a metric still get reported
+    for (const id of projectsWithMetricChanges(focus)) {
+      const p = projects.find(x => x.id === id)
+      if (!p || merged.some(g => g.projectId === id)) continue
+      merged.push({ projectId: id, projectName: p.workItem, ragStatus: p.ragStatus, latestStatus: p.latestStatus, entries: [], notebooks: [] })
+    }
+    return merged
+  }, [entries, notebooks, focus, projects])
   const { query } = useSearch()
 
   const filteredGroups = useMemo(() => {
@@ -199,7 +222,7 @@ export default function MonthlyReportView() {
   }, [groups, query])
 
   const copyToClipboard = useCallback(async () => {
-    const text = buildPlainText(filteredGroups, monthLabel)
+    const text = buildPlainText(filteredGroups, monthLabel, focus)
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -208,7 +231,7 @@ export default function MonthlyReportView() {
     } catch {
       toast.error('Failed to copy — try selecting the text manually')
     }
-  }, [groups, monthLabel])
+  }, [filteredGroups, monthLabel, focus])
 
   return (
     <div className="flex flex-col h-[calc(100vh-57px)] overflow-hidden">
@@ -282,14 +305,14 @@ export default function MonthlyReportView() {
 
         {loading && <p className="text-sm text-muted-foreground">Loading…</p>}
 
-        {!loading && entries.length === 0 && (
+        {!loading && groups.length === 0 && (
           <div className="flex flex-col items-center justify-center h-48 text-muted-foreground gap-2">
             <FileText className="h-8 w-8 opacity-30" />
             <p className="text-sm">No work log entries for this month.</p>
           </div>
         )}
 
-        {!loading && entries.length > 0 && filteredGroups.length === 0 && (
+        {!loading && groups.length > 0 && filteredGroups.length === 0 && (
           <div className="flex flex-col items-center justify-center h-48 text-muted-foreground gap-2">
             <FileText className="h-8 w-8 opacity-30" />
             <p className="text-sm">No entries match <strong>{query}</strong>.</p>
@@ -307,8 +330,9 @@ export default function MonthlyReportView() {
                 <span className="font-medium text-foreground">Status:</span> {group.latestStatus}
               </p>
             )}
+            <ReportProjectFocus focus={focus.get(group.projectId)} />
 
-            <div className="border rounded-lg divide-y divide-border">
+            {(group.entries.length > 0 || group.notebooks.length > 0) && <div className="border rounded-lg divide-y divide-border">
               {group.entries.map(entry => (
                 <div key={`wl-${entry.id}`} className="px-4 py-3">
                   <p className="text-xs text-muted-foreground mb-1">
@@ -331,7 +355,7 @@ export default function MonthlyReportView() {
                   </button>
                 </div>
               ))}
-            </div>
+            </div>}
           </div>
         ))}
       </div>

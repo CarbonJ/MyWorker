@@ -14,6 +14,8 @@ import { toast } from 'sonner'
 import type { WorkLogEntry, NotebookBacklink } from '@/types'
 import { updateWorkLogEntry, deleteWorkLogEntry } from '@/db/workLog'
 import { WorkLogEntryForm } from '@/components/WorkLogEntry'
+import { MetricForm } from '@/components/project/ProjectMetrics'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { WikiLinkContent } from '@/components/WikiLinkContent'
 import { MarkdownField } from '@/components/MarkdownField'
 import { Pencil, Trash2, Filter, Search, X, Link2 } from 'lucide-react'
@@ -50,6 +52,7 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
   const navigate = useNavigate()
   const wikiEntities = useWikiEntities()
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [metricFor, setMetricFor] = useState<number | null>(null)
   const [editDraft, setEditDraft] = useState('')
   const [filterCompleted, setFilterCompleted] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -265,6 +268,27 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
+                    {!isAutoEntry && (
+                      <Popover open={metricFor === entry.id} onOpenChange={o => setMetricFor(o ? entry.id : null)}>
+                        <PopoverTrigger asChild>
+                          <button
+                            className="text-muted-foreground hover:text-foreground p-0.5 rounded transition-colors"
+                            title="Record a metric from this entry"
+                          >
+                            <ENTITY_ICONS.metric className="h-3 w-3" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-80 p-3" align="start">
+                          <MetricForm
+                            projectId={projectId}
+                            workLogId={entry.id}
+                            initialNote={entry.note.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)}
+                            onSaved={() => { setMetricFor(null); onSaved() }}
+                            onCancel={() => setMetricFor(null)}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    )}
                   </>
                 )}
               </div>

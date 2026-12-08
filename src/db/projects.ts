@@ -39,6 +39,10 @@ function rowToProject(row: Record<string, unknown>): Project {
     reviewedAt: (row.reviewed_at as string | null) ?? null,
     statusUpdatedAt: (row.status_updated_at as string | null) ?? null,
     snoozedUntil: (row.snoozed_until as string | null) ?? null,
+    outcome: (row.outcome as string | null) ?? '',
+    businessValue: (row.business_value as string | null) ?? '',
+    weeklyUpdate: !!(row.weekly_update as number),
+    weeklyUpdateAt: (row.weekly_update_at as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -132,13 +136,17 @@ export interface CreateProjectInput {
   stakeholders?: Stakeholder[]
   tags?: string[]
   dueDate?: string | null
+  outcome?: string
+  businessValue?: string
+  weeklyUpdate?: boolean
 }
 
 export async function createProject(input: CreateProjectInput): Promise<number> {
   const id = await insert(
     `INSERT INTO projects
-      (work_item, work_desc, rag_status, priority_id, latest_status, product_area_id, status_id, stakeholders, tags, due_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (work_item, work_desc, rag_status, priority_id, latest_status, product_area_id, status_id, stakeholders, tags, due_date,
+       outcome, business_value, weekly_update)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.workItem,
       input.workDescription ?? '',
@@ -150,6 +158,9 @@ export async function createProject(input: CreateProjectInput): Promise<number> 
       stringifyStakeholders(input.stakeholders ?? []),
       stringifyTags(input.tags ?? []),
       input.dueDate ?? null,
+      (input.outcome ?? '').trim(),
+      (input.businessValue ?? '').trim(),
+      input.weeklyUpdate ? 1 : 0,
     ],
   )
   notifyLinksChanged()
@@ -183,6 +194,9 @@ export async function updateProject(input: UpdateProjectInput): Promise<void> {
       stakeholders    = ?,
       tags            = ?,
       due_date        = ?,
+      outcome         = ?,
+      business_value  = ?,
+      weekly_update   = ?,
       status_updated_at = CASE WHEN ? THEN datetime('now') ELSE status_updated_at END,
       reviewed_at       = CASE WHEN ? THEN datetime('now') ELSE reviewed_at END
      WHERE id = ?`,
@@ -197,6 +211,9 @@ export async function updateProject(input: UpdateProjectInput): Promise<void> {
       stringifyStakeholders(input.stakeholders !== undefined ? input.stakeholders : current.stakeholders),
       stringifyTags(input.tags !== undefined ? input.tags : current.tags),
       input.dueDate !== undefined ? input.dueDate : current.dueDate,
+      input.outcome !== undefined ? input.outcome.trim() : current.outcome,
+      input.businessValue !== undefined ? input.businessValue.trim() : current.businessValue,
+      (input.weeklyUpdate ?? current.weeklyUpdate) ? 1 : 0,
       statusChanged ? 1 : 0,
       statusChanged ? 1 : 0,
       input.id,
@@ -217,6 +234,30 @@ export async function markProjectReviewed(id: number): Promise<void> {
 /** Puts back an earlier reviewed_at (undo of markProjectReviewed). */
 export async function restoreProjectReviewed(id: number, reviewedAt: string | null): Promise<void> {
   await run(`UPDATE projects SET reviewed_at = ? WHERE id = ?`, [reviewedAt, id])
+}
+
+/**
+ * Saves a weekly update: the text goes to the work log (a user-written entry,
+ * so it is activity and counts as a review) and the project's weekly_update_at
+ * is set, in one transaction. Returns the new entry's id.
+ */
+export async function saveWeeklyUpdate(id: number, note: string): Promise<number> {
+  const { sqlite, db } = getDb()
+  let entryId = 0
+  await exec(sqlite, db, 'BEGIN')
+  try {
+    await exec(sqlite, db, `INSERT INTO work_log_entries (project_id, note, is_system) VALUES (?, ?, 0)`, [id, note])
+    entryId = Number((await exec(sqlite, db, `SELECT last_insert_rowid() AS id`))[0].id)
+    await exec(sqlite, db,
+      `UPDATE projects SET weekly_update_at = datetime('now'), reviewed_at = datetime('now') WHERE id = ?`, [id])
+    await exec(sqlite, db, 'COMMIT')
+  } catch (err) {
+    await exec(sqlite, db, 'ROLLBACK')
+    throw err
+  }
+  await persistToUserFolder()
+  notifyLinksChanged()
+  return entryId
 }
 
 /** Snoozes the project on the Dashboard until a local date ('9999-12-31' = on hold), or wakes it (null). */

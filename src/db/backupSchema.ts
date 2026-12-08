@@ -33,6 +33,7 @@ export const BACKUP_TABLES: BackupTable[] = [
   { table: 'projects', key: 'projects' },
   { table: 'work_log_entries', key: 'workLogEntries' },
   { table: 'tasks', key: 'tasks' },
+  { table: 'project_metrics', key: 'projectMetrics' },
   { table: 'contacts', key: 'contacts' },
   { table: 'notebook_pages', key: 'notebookPages' },
   { table: 'saved_views', key: 'savedViews' },

@@ -6,7 +6,7 @@
  */
 import {
   FolderKanban, CheckSquare, ScrollText, BookOpen, CalendarDays, UserRound, Hash, Layers,
-  CalendarRange, HeartPulse, BarChart2, FileText, Archive, Trash2, Settings, Search, FolderPlus, ListPlus, NotebookPen,
+  CalendarRange, HeartPulse, Gauge, BarChart2, FileText, Archive, Trash2, Settings, Search, FolderPlus, ListPlus, NotebookPen,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -20,6 +20,7 @@ export const ENTITY_ICONS = {
   contact: UserRound,
   tag: Hash,
   area: Layers,
+  metric: Gauge,
 } satisfies Record<string, LucideIcon>
 
 /** Screens (the nav bar and the command palette's "Go to" list). */

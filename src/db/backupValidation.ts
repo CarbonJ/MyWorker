@@ -23,6 +23,8 @@ export interface ExportData {
   savedViews?: Record<string, unknown>[]
   /** Daily Digest journal (added after v2 shipped; absent from older v2 files). */
   journalEntries?: Record<string, unknown>[]
+  /** Numbers recorded against projects (absent from older files). */
+  projectMetrics?: Record<string, unknown>[]
   /** Deleted records awaiting restore or purge (absent from older files). */
   trash?: Record<string, unknown>[]
   /** myworker:* localStorage keys (UI prefs, filters, digest meeting notes). */
@@ -57,7 +59,7 @@ export function validateBackupData(raw: unknown): ExportData {
   }
   const optionalArrayKeys = [
     'dropdownOptions', 'workLogEntries', 'tasks',
-    'contacts', 'notebookPages', 'savedViews', 'journalEntries', 'trash',
+    'contacts', 'notebookPages', 'savedViews', 'journalEntries', 'trash', 'projectMetrics',
   ] as const
   for (const key of optionalArrayKeys) {
     if (data[key] !== undefined && !Array.isArray(data[key])) {
@@ -119,6 +121,19 @@ export function validateBackupData(raw: unknown): ExportData {
       throw new Error(`tasks[${i}]: invalid status "${t.status}"`)
     requireIsoDate(t.start_date, `tasks[${i}].start_date`)
     requireIsoDate(t.due_date,   `tasks[${i}].due_date`)
+  }
+
+  for (const [i, m] of (data.projectMetrics ?? []).entries()) {
+    if (typeof m.id !== 'number' || m.id <= 0)
+      throw new Error(`projectMetrics[${i}]: invalid id`)
+    if (typeof m.project_id !== 'number' || !projectIds.has(m.project_id))
+      throw new Error(`projectMetrics[${i}]: project_id ${m.project_id} does not match any project in the backup`)
+    if (typeof m.label !== 'string' || !(m.label as string).trim())
+      throw new Error(`projectMetrics[${i}]: label must be a non-empty string`)
+    if (typeof m.value !== 'number' || !Number.isFinite(m.value))
+      throw new Error(`projectMetrics[${i}]: value must be a number`)
+    if (typeof m.metric_date !== 'string' || !ISO_DATE_RE.test(m.metric_date))
+      throw new Error(`projectMetrics[${i}]: metric_date must be a YYYY-MM-DD date string`)
   }
 
   for (const [i, c] of (data.contacts ?? []).entries()) {

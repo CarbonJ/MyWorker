@@ -271,6 +271,29 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
                 )}
               </div>
 
+              {/* Project focus — filled in here when missing, so the review fixes it */}
+              <div className="grid grid-cols-2 gap-3">
+                {([['outcome', 'Outcome', 'The result this project delivers'], ['businessValue', 'Business value', 'Why it matters to the business']] as const).map(([key, label, placeholder]) => (
+                  <div key={key} className="space-y-1">
+                    <label htmlFor={`review-${key}`} className="text-xs font-medium text-muted-foreground">{label}</label>
+                    <Input
+                      key={`${p.id}-${key}`}
+                      id={`review-${key}`}
+                      defaultValue={p[key]}
+                      placeholder={placeholder}
+                      className={`h-8 text-sm ${p[key] ? '' : 'border-amber-400/70 bg-amber-500/5'}`}
+                      onBlur={e => {
+                        const text = e.target.value.trim()
+                        if (text === p[key]) return
+                        updateProject({ id: p.id, [key]: text })
+                          .then(() => setCard(c => c && { ...c, project: { ...c.project, [key]: text } }))
+                          .catch(failed(`Could not save the ${label.toLowerCase()}`))
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+
               <div className="space-y-1">
                 <label htmlFor="review-status" className="text-xs font-medium text-muted-foreground">Status comment</label>
                 <textarea id="review-status" rows={3} value={statusDraft ?? p.latestStatus}

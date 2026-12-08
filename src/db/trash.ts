@@ -1,9 +1,9 @@
 /**
  * Trash — deleted records are kept for TRASH_DAYS and can be restored.
  *
- * Deleting a project, task, work log entry, notebook page or contact moves a
+ * Deleting a project, task, work log entry, metric, notebook page or contact moves a
  * full copy of the row into the `trash` table (as JSON) and then deletes it, in
- * one transaction. A project carries its tasks and work log entries with it,
+ * one transaction. A project carries its tasks, work log entries and metrics with it,
  * since deleting a project cascades to them. Restoring re-inserts the rows with
  * their original ids — every table uses AUTOINCREMENT, so an id is never handed
  * to a different record in the meantime. Items older than TRASH_DAYS are purged
@@ -16,7 +16,7 @@ import { allowNextDataDrop, exec, getDb, persistToUserFolder, query, type SQLite
 
 export const TRASH_DAYS = 30
 
-export type TrashItemType = 'project' | 'task' | 'worklog' | 'note' | 'contact'
+export type TrashItemType = 'project' | 'task' | 'worklog' | 'note' | 'contact' | 'metric'
 
 const TABLE: Record<TrashItemType, string> = {
   project: 'projects',
@@ -24,15 +24,17 @@ const TABLE: Record<TrashItemType, string> = {
   worklog: 'work_log_entries',
   note: 'notebook_pages',
   contact: 'contacts',
+  metric: 'project_metrics',
 }
 
 type Row = Record<string, SQLiteCompatibleType>
 
 interface TrashPayload {
   row: Row
-  /** A project's tasks and work log entries, deleted along with it. */
+  /** A project's tasks, work log entries and metrics, deleted along with it. */
   tasks?: Row[]
   workLogEntries?: Row[]
+  metrics?: Row[]
 }
 
 export interface TrashItem {
@@ -56,6 +58,7 @@ function titleOf(type: TrashItemType, row: Row): string {
     case 'worklog': return ((row.note as string) ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Empty entry'
     case 'note': return (row.title as string) || 'Untitled'
     case 'contact': return (row.name as string) || 'Unnamed contact'
+    case 'metric': return `${row.value} ${row.unit ? `${row.unit} ` : ''}${row.label}`.trim()
   }
 }
 
@@ -76,6 +79,7 @@ export async function moveToTrash(type: TrashItemType, id: number): Promise<void
     if (type === 'project') {
       payload.tasks = await exec(sqlite, db, `SELECT * FROM tasks WHERE project_id = ?`, [id])
       payload.workLogEntries = await exec(sqlite, db, `SELECT * FROM work_log_entries WHERE project_id = ?`, [id])
+      payload.metrics = await exec(sqlite, db, `SELECT * FROM project_metrics WHERE project_id = ?`, [id])
     }
     await exec(sqlite, db,
       `INSERT INTO trash (item_type, item_id, title, payload) VALUES (?, ?, ?, ?)`,
@@ -112,7 +116,7 @@ export async function getTrashItems(): Promise<TrashItem[]> {
       const t = payload.tasks?.length ?? 0
       const w = payload.workLogEntries?.length ?? 0
       detail = `${t} task${t === 1 ? '' : 's'} · ${w} log entr${w === 1 ? 'y' : 'ies'}`
-    } else if (type === 'task' || type === 'worklog') {
+    } else if (type === 'task' || type === 'worklog' || type === 'metric') {
       const pid = payload.row.project_id as number | null
       detail = pid ? (projectNames.get(pid) ?? 'Deleted project') : 'No project'
     }
@@ -160,8 +164,8 @@ export async function restoreFromTrash(trashId: number): Promise<string | null> 
   const row = { ...payload.row }
   let note: string | null = null
 
-  if (type === 'worklog' && !(await exists('projects', row.project_id))) {
-    throw new Error('This entry\'s project was deleted. Restore the project first.')
+  if ((type === 'worklog' || type === 'metric') && !(await exists('projects', row.project_id))) {
+    throw new Error(`This ${type === 'metric' ? 'metric' : 'entry'}'s project was deleted. Restore the project first.`)
   }
   if (type === 'task' && row.project_id !== null && !(await exists('projects', row.project_id))) {
     row.project_id = null
@@ -174,6 +178,7 @@ export async function restoreFromTrash(trashId: number): Promise<string | null> 
     await insertRow(TABLE[type], row)
     for (const t of payload.tasks ?? []) await insertRow('tasks', t)
     for (const w of payload.workLogEntries ?? []) await insertRow('work_log_entries', w)
+    for (const m of payload.metrics ?? []) await insertRow('project_metrics', m)
     await exec(sqlite, db, `DELETE FROM trash WHERE id = ?`, [trashId])
     await exec(sqlite, db, 'COMMIT')
   } catch (err) {

@@ -1,5 +1,7 @@
-import type { Project, DropdownOption, WorkLogEntry, Task } from '@/types'
-import { isOverdue, fmtDate } from '@/lib/utils'
+import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric } from '@/types'
+import { isOverdue, fmtDate, localToday } from '@/lib/utils'
+import { metricLine, summarizeMetrics } from '@/lib/metrics'
+import { weekStart } from '@/lib/weeklyUpdate'
 
 const RAG_EMOJI: Record<string, string> = { Red: '🔴', Amber: '🟡', Green: '🟢' }
 
@@ -9,6 +11,8 @@ export interface TemplateRenderOpts {
   projectStatuses: DropdownOption[]
   allTasks: Task[]
   allWorkLog: WorkLogEntry[]
+  /** Metrics, for the {{metrics}} / {{metricsLine}} tokens (change = this week) */
+  allMetrics?: ProjectMetric[]
 }
 
 /** Replace {{token}} placeholders. Strips {{INSTRUCTIONS:...}} blocks. Leaves unknown tokens as-is. */
@@ -27,7 +31,8 @@ export function renderTemplate(
   opts: TemplateRenderOpts,
 ): string {
   const today = new Date().toLocaleDateString()
-  const { priorities, productAreas, projectStatuses, allTasks, allWorkLog } = opts
+  const { priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics = [] } = opts
+  const thisWeek = weekStart(localToday())
 
   // ── Build lookup maps ─────────────────────────────────────────────────────
   const now = Date.now()
@@ -97,8 +102,13 @@ export function renderTemplate(
       const inProgressTasks = allTasks.filter(t => t.projectId === p.id && t.status === 'in_progress')
       const staleness = stalenessMap.get(p.id)
 
+      const metrics = summarizeMetrics(allMetrics.filter(m => m.projectId === p.id), thisWeek).map(metricLine).join('; ')
       const projectTokens: Record<string, string | number> = {
         workItem: p.workItem,
+        outcome: p.outcome || '_No outcome set_',
+        businessValue: p.businessValue || '_No business value set_',
+        metrics: metrics || '—',
+        metricsLine: metrics ? `📊 ${metrics}` : '',
         RAG_EMOJI: RAG_EMOJI[p.ragStatus] ?? '',
         ragStatus: p.ragStatus,
         Status: labelFor(projectStatuses, p.statusId),

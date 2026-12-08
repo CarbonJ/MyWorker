@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { MarkdownField } from '@/components/MarkdownField'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -45,6 +46,9 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
   const [stakeholders, setStakeholders] = useState<Stakeholder[]>([])
   const [tags, setTags] = useState<string[]>([])
   const [dueDate, setDueDate] = useState<string>('')
+  const [outcome, setOutcome] = useState('')
+  const [businessValue, setBusinessValue] = useState('')
+  const [weeklyUpdate, setWeeklyUpdate] = useState(false)
   const [knownStakeholders, setKnownStakeholders] = useState<string[]>([])
   const [knownTags, setKnownTags] = useState<string[]>([])
 
@@ -83,6 +87,9 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
       setStakeholders(project.stakeholders ?? [])
       setTags(project.tags ?? [])
       setDueDate(project.dueDate ?? '')
+      setOutcome(project.outcome)
+      setBusinessValue(project.businessValue)
+      setWeeklyUpdate(project.weeklyUpdate)
     } else {
       setWorkItem('')
       setWorkDescription('')
@@ -94,6 +101,9 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
       setStakeholders([])
       setTags([])
       setDueDate('')
+      setOutcome('')
+      setBusinessValue('')
+      setWeeklyUpdate(false)
     }
   }, [project, open])
 
@@ -128,6 +138,9 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
         stakeholders,
         tags,
         dueDate: dueDate || null,
+        outcome,
+        businessValue,
+        weeklyUpdate,
       }
 
       let projectId: number
@@ -295,6 +308,36 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
               placeholder="Short summary for at-a-glance reporting"
             />
           </div>
+
+          {/* Project focus — expected on every project, but never blocks saving (the Dashboard flags it) */}
+          <div className={sectionClass}>
+            <div className={fieldClass}>
+              <Label htmlFor="outcome">Outcome <span className="text-amber-600 dark:text-amber-400 font-normal text-xs">expected</span></Label>
+              <Input
+                id="outcome"
+                spellCheck
+                value={outcome}
+                onChange={e => setOutcome(e.target.value)}
+                placeholder="The result this project delivers"
+              />
+            </div>
+            <div className={fieldClass}>
+              <Label htmlFor="businessValue">Business Value <span className="text-amber-600 dark:text-amber-400 font-normal text-xs">expected</span></Label>
+              <Input
+                id="businessValue"
+                spellCheck
+                value={businessValue}
+                onChange={e => setBusinessValue(e.target.value)}
+                placeholder="Why it matters to the business"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-sm cursor-pointer w-fit">
+            <Checkbox checked={weeklyUpdate} onCheckedChange={v => setWeeklyUpdate(v === true)} />
+            Needs a weekly update
+            <span className="text-xs text-muted-foreground">(problem, why it matters, what changed, what's next)</span>
+          </label>
 
           {/* Due Date */}
           <div className={fieldClass}>

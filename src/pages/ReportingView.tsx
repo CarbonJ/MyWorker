@@ -8,8 +8,9 @@ import { getAllProjects, markProjectReviewed, restoreProjectReviewed, setProject
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import { getAllTasks, updateTask } from '@/db/tasks'
 import { getAllWorkLogEntries } from '@/db/workLog'
+import { getAllMetrics } from '@/db/metrics'
 import { getSavedViewsForPage, upsertSavedView, deleteSavedView } from '@/db/savedViews'
-import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry } from '@/types'
+import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry, ProjectMetric } from '@/types'
 import { ReportingExportModal } from '@/components/ReportingExportModal'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -58,6 +59,7 @@ interface PageData {
   projectStatuses: DropdownOption[]
   allTasks: Task[]
   allWorkLog: WorkLogEntry[]
+  allMetrics: ProjectMetric[]
 }
 
 function ExpandableText({ children, textKey }: { children: ReactNode; textKey: string }) {
@@ -188,15 +190,16 @@ export default function ReportingView() {
 
   const { data, reload: load, patchData } = useDataLoader<PageData>(
     async () => {
-      const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog] = await Promise.all([
+      const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics] = await Promise.all([
         getAllProjects(),
         getDropdownOptions('priority'),
         getDropdownOptions('product_area'),
         getDropdownOptions('project_status'),
         getAllTasks(),
         getAllWorkLogEntries(),
+        getAllMetrics(),
       ])
-      return { projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog }
+      return { projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics }
     },
     'Failed to load projects',
   )
@@ -207,6 +210,7 @@ export default function ReportingView() {
   const projectStatuses = data?.projectStatuses ?? []
   const allTasks        = data?.allTasks        ?? []
   const allWorkLog      = data?.allWorkLog      ?? []
+  const allMetrics      = data?.allMetrics      ?? []
 
   const labelFor = (opts: DropdownOption[], id: number | null) =>
     opts.find(o => o.id === id)?.label ?? '—'
@@ -1244,6 +1248,12 @@ export default function ReportingView() {
                     {reviewRowById.get(p.id)?.snoozed && (
                       <span title={rowSnoozeLabel(reviewRowById.get(p.id)!, holdStatus?.label ?? '')}><BellOff className="inline h-3 w-3 ml-1.5 text-muted-foreground align-baseline" /></span>
                     )}
+                    {/* Project focus: what it delivers and why it matters */}
+                    <div className="text-xs font-normal truncate" title={[p.outcome, p.businessValue].filter(Boolean).join(' — ')}>
+                      {p.outcome || p.businessValue
+                        ? <span className="text-muted-foreground">{p.outcome || '—'}{p.businessValue && <> · <span className="italic">{p.businessValue}</span></>}</span>
+                        : <span className="text-amber-700 dark:text-amber-400 italic">No outcome or business value</span>}
+                    </div>
                   </td>
 
                   {/* Product Area */}
@@ -1352,6 +1362,7 @@ export default function ReportingView() {
         projectStatuses={projectStatuses}
         allTasks={allTasks}
         allWorkLog={allWorkLog}
+        allMetrics={allMetrics}
         exportFormat={exportFormat}
         onExportFormatChange={setExportFormat}
       />

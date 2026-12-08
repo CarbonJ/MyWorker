@@ -16,6 +16,7 @@
 import type { Project, RagStatus, Task, WorkLogEntry } from '@/types'
 import { fmtDate } from '@/lib/utils'
 import { isFollowUpDue } from '@/lib/waiting'
+import { isWeeklyUpdateDue } from '@/lib/weeklyUpdate'
 
 /** No activity for this many days counts as quiet (default; set on the Dashboard). */
 export const STALE_DAYS = 14
@@ -54,10 +55,13 @@ export type AttentionReason =
   | { kind: 'stale'; days: number; last: ActivitySource | null }
   | { kind: 'no_open_tasks' }
   | { kind: 'due_soon'; date: string; days: number }
+  /** Outcome or Business Value not filled in */
+  | { kind: 'no_focus'; missing: ('outcome' | 'business_value')[] }
+  | { kind: 'weekly_update' }
 
 // Highest first: how much each reason pushes a project up the list
 const WEIGHT: Record<AttentionReason['kind'], number> = {
-  overdue: 50, overdue_tasks: 40, follow_up: 35, stale: 30, no_open_tasks: 20, due_soon: 15,
+  overdue: 50, overdue_tasks: 40, follow_up: 35, weekly_update: 32, stale: 30, no_focus: 25, no_open_tasks: 20, due_soon: 15,
 }
 const RAG_WEIGHT: Record<RagStatus, number> = { Red: 5, Amber: 2, Green: 0 }
 
@@ -142,6 +146,14 @@ export function activityLabel(source: ActivitySource): string {
   }
 }
 
+/** Which of Outcome and Business Value the project is missing (every project should have both). */
+export function missingFocus(p: Project): ('outcome' | 'business_value')[] {
+  const missing: ('outcome' | 'business_value')[] = []
+  if (!p.outcome.trim()) missing.push('outcome')
+  if (!p.businessValue.trim()) missing.push('business_value')
+  return missing
+}
+
 /** Why a project needs attention today, most serious first (empty = all clear). */
 export function attentionReasons(
   p: Project, activity: ProjectActivity, today: string, now: number, quietAfter = STALE_DAYS,
@@ -165,6 +177,11 @@ export function attentionReasons(
     const days = daysBetween(today, p.dueDate)
     if (days <= DUE_SOON_DAYS) reasons.push({ kind: 'due_soon', date: p.dueDate, days })
   }
+
+  if (isWeeklyUpdateDue(p, today)) reasons.push({ kind: 'weekly_update' })
+
+  const missing = missingFocus(p)
+  if (missing.length > 0) reasons.push({ kind: 'no_focus', missing })
   return reasons
 }
 
@@ -181,6 +198,8 @@ export function reasonLabel(r: AttentionReason): string {
     case 'stale':         return r.last === null ? 'No activity yet' : `No activity in ${r.days}d · last: ${activityLabel(r.last)}`
     case 'no_open_tasks': return 'No next task'
     case 'due_soon':      return r.days === 0 ? 'Due today' : `Due in ${r.days}d`
+    case 'weekly_update': return 'Weekly update due'
+    case 'no_focus':      return r.missing.length === 2 ? 'No outcome or business value' : r.missing[0] === 'outcome' ? 'No outcome' : 'No business value'
   }
 }
 
