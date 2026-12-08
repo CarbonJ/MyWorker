@@ -176,11 +176,13 @@ export async function getKnownTagNames(): Promise<string[]> {
  * transaction. `text` is applied to each markdown column and `tags` to each tag
  * list; only records that actually change are written. Each record's
  * updated_at is preserved — this is maintenance, not an edit by the user.
+ * Records for which `skip` returns true are left alone.
  * Returns the number of records changed.
  */
 export async function rewriteRecords(
   text: (value: string) => string,
   tags?: (list: string[]) => string[],
+  skip?: (type: TagSourceType, id: number) => boolean,
 ): Promise<number> {
   const { sqlite, db } = getDb()
   let changed = 0
@@ -190,6 +192,7 @@ export async function rewriteRecords(
       const cols = [src.tagColumn, ...src.textColumns].filter((c): c is string => !!c)
       const select = ['id', ...cols, ...(src.hasUpdatedAt ? ['updated_at'] : [])].join(', ')
       for (const row of await exec(sqlite, db, `SELECT ${select} FROM ${src.table}`)) {
+        if (skip?.(src.type, row.id as number)) continue
         const sets: string[] = []
         const params: (string | number)[] = []
         if (tags && src.tagColumn) {

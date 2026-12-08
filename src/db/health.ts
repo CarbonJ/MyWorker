@@ -9,6 +9,7 @@
 import { exec, getDb, persistToUserFolder, query } from './index'
 import { SOURCES, getTagUsage, renameTag, rewriteRecords, type TagRef } from './tags'
 import { groupSimilarTags, tagKey } from '@/lib/tags'
+import { localToday } from '@/lib/utils'
 import { loadAllEntities, rebuildAllLinks, createNotebookPage } from './notebook'
 import { notifyLinksChanged } from './links'
 import { getOptionUsageCount } from './dropdownOptions'
@@ -77,13 +78,28 @@ function closest<T extends { name: string }>(entities: T[], name: string): T | n
   return best && bestScore <= Math.max(2, key.length * 0.2) ? best : null
 }
 
+/**
+ * Today's (and any future) Journal entries are left out of broken-link checks
+ * and fixes: they often hold links to notes the user is about to write that day.
+ */
+async function currentJournalIds(): Promise<Set<number>> {
+  const rows = await query(`SELECT id FROM journal_entries WHERE entry_date >= ?`, [localToday()])
+  return new Set(rows.map(r => r.id as number))
+}
+
+function skipCurrentJournal(ids: Set<number>) {
+  return (type: string, id: number) => type === 'journal' && ids.has(id)
+}
+
 /** [[links]] in any text that point at nothing. Most-used first. */
 export async function findBrokenLinks(): Promise<BrokenLink[]> {
   const entities = await loadAllEntities()
+  const skip = skipCurrentJournal(await currentJournalIds())
   const byKey = new Map<string, { spellings: Map<string, number>; refs: TagRef[] }>()
   for (const src of SOURCES) {
     const where = src.textColumns.map(c => `${c} LIKE '%[%'`).join(' OR ')
     for (const row of await query(`SELECT * FROM (${src.select}) WHERE ${where}`)) {
+      if (skip(src.type, row.id as number)) continue
       const seen = new Set<string>()
       for (const col of src.textColumns) {
         for (const link of findWikiLinks((row[col] as string | null) ?? '')) {
@@ -132,12 +148,14 @@ async function afterLinkRewrite(changed: number): Promise<number> {
 
 /** Point every [[from]] link at `to`. Returns the number of records changed. */
 export async function repointLinks(from: string, to: string): Promise<number> {
-  return afterLinkRewrite(await rewriteRecords(text => replaceWikiLink(text, from, to)))
+  const skip = skipCurrentJournal(await currentJournalIds())
+  return afterLinkRewrite(await rewriteRecords(text => replaceWikiLink(text, from, to), undefined, skip))
 }
 
 /** Turn every [[name]] link into plain text. Returns the number of records changed. */
 export async function unlinkLinks(name: string): Promise<number> {
-  return afterLinkRewrite(await rewriteRecords(text => unlinkWikiLink(text, name)))
+  const skip = skipCurrentJournal(await currentJournalIds())
+  return afterLinkRewrite(await rewriteRecords(text => unlinkWikiLink(text, name), undefined, skip))
 }
 
 /** Create an empty note with this title, so the links to it work. */

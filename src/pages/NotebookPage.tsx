@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Trash2, Search, X, FileDown, Star, PanelRight } from 'lucide-react'
+import { Plus, Trash2, Search, X, FileDown, Star, PanelRight, ArrowUpDown, Check } from 'lucide-react'
 import { ENTITY_ICONS } from '@/lib/icons'
 import { usePinnedView } from '@/contexts/PinnedViewContext'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,25 @@ function relativeTime(dateStr: string): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+type NoteSort = 'modified' | 'added' | 'name'
+
+const NOTE_SORTS: { value: NoteSort; label: string }[] = [
+  { value: 'modified', label: 'Date modified' },
+  { value: 'added', label: 'Date added' },
+  { value: 'name', label: 'Name' },
+]
+
+const SORT_KEY = 'myworker:notebook-sort'
+
+function loadNoteSort(): NoteSort {
+  try {
+    const v = localStorage.getItem(SORT_KEY)
+    return NOTE_SORTS.some(s => s.value === v) ? v as NoteSort : 'modified'
+  } catch {
+    return 'modified'
+  }
+}
+
 export default function NotebookPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const selectedId = searchParams.get('page') ? Number(searchParams.get('page')) : null
@@ -43,6 +62,7 @@ export default function NotebookPage() {
   const [starred, setStarred] = useState(false)
   const [listSearch, setListSearch] = useState('')
   const [starredOnly, setStarredOnly] = useState(false)
+  const [sort, setSort] = useState<NoteSort>(loadNoteSort)
   // The same list every other editor uses (archived projects included), reloaded
   // whenever a page, project, contact or area is created, renamed or deleted.
   const wikiEntities = useWikiEntities()
@@ -237,8 +257,17 @@ export default function NotebookPage() {
         p.body.toLowerCase().includes(q)
       )
     }
-    return list
-  }, [pages, listSearch, starredOnly])
+    // Dates are newest first; names A–Z
+    return [...list].sort((a, b) =>
+      sort === 'name' ? (a.title || 'Untitled').localeCompare(b.title || 'Untitled', undefined, { sensitivity: 'base', numeric: true })
+        : sort === 'added' ? b.createdAt.localeCompare(a.createdAt)
+        : b.updatedAt.localeCompare(a.updatedAt))
+  }, [pages, listSearch, starredOnly, sort])
+
+  const chooseSort = (value: NoteSort) => {
+    setSort(value)
+    try { localStorage.setItem(SORT_KEY, value) } catch { /* not remembered */ }
+  }
 
   const showEditor = isNew || selectedId !== null
 
@@ -283,6 +312,30 @@ export default function NotebookPage() {
           >
             <Star className={`h-3.5 w-3.5 ${starredOnly ? 'fill-amber-500' : ''}`} />
           </button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title={`Sort: ${NOTE_SORTS.find(s => s.value === sort)?.label}`}
+                className="h-7 w-7 shrink-0 flex items-center justify-center rounded border border-input text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
+              >
+                <ArrowUpDown className="h-3.5 w-3.5" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-44 p-1" align="end">
+              {NOTE_SORTS.map(s => (
+                <button
+                  key={s.value}
+                  type="button"
+                  onClick={() => chooseSort(s.value)}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-accent text-left"
+                >
+                  <Check className={`h-3.5 w-3.5 ${sort === s.value ? '' : 'invisible'}`} />
+                  {s.label}
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
         </div>
         <div className="flex-1 overflow-y-auto">
           {isNew && !currentPageId.current && (
@@ -305,7 +358,9 @@ export default function NotebookPage() {
             >
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium truncate">{page.title || 'Untitled'}</div>
-                <div className="text-xs text-muted-foreground">{relativeTime(page.updatedAt)}</div>
+                <div className="text-xs text-muted-foreground">
+                  {sort === 'added' ? `Added ${relativeTime(page.createdAt)}` : relativeTime(page.updatedAt)}
+                </div>
               </div>
               <div className="flex items-start gap-1 shrink-0 mt-0.5">
                 {page.starred && (
