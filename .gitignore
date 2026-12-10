@@ -32,6 +32,8 @@ myworker-app-v*
 .DS_Store
 myworker-app*.zip
 storageTesting/
+test-results/
+playwright-report/
 prior_builds/
 *.suo
 *.ntvs*

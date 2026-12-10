@@ -21,6 +21,7 @@ Run and read the output; any failure blocks a release.
 npx tsc -b
 npx eslint . --quiet    # 0 errors (React Compiler-only rules are warnings; see eslint.config.js)
 npx vitest run          # includes the guards listed below
+npm run build && npx playwright test   # built app in real Chromium (build-and-package.sh runs both)
 npm ls --all >/dev/null # node_modules matches package-lock.json
 npm audit signatures    # registry signatures (needs network)
 npm audit --omit=dev --audit-level=high
@@ -30,6 +31,8 @@ Guards that live in the test suite — keep them passing, never loosen them to m
 - `src/tiptap/markdownRoundTrip.test.ts` — real editor (happy-dom): every saved note is stable on re-save, keeps every word, and fragile patterns come back exact.
 - `src/db/backupCoverage.test.ts` — every table is backed up and restored.
 - `src/db/backupValidation.test.ts` — bad, newer-format or newer-app files are refused before anything is touched.
+- `src/db/restoreDrill.test.ts` — a saved file restores into an empty database (real engine, real restore code) and saves again identically; the fixture must set every column of every backed-up table; saved copies are read back and a damaged one is named.
+- `e2e/app.spec.ts` (Playwright) — the built app in Chromium: first start, folder save, reload, search, offline, display name → manifest. Add a case when a change touches startup, storage, the service worker or the editor's save path, rather than reporting it "not browser-tested".
 - `src/db/vendorIntegrity.test.ts` — SHA-256 pins for the vendored SQLite engine.
 - `src/lib/*.test.ts` — pure logic (tags, wiki links, dates, metrics, review rules, snapshot retention, data guard).
 
@@ -70,7 +73,7 @@ Tag rename/merge/delete (`src/db/tags.ts`, `replaceHashtag`), wiki-link rename/r
 ## 3. Functionality
 
 ### 3a. Release check
-- Every user-visible change has been exercised in the browser (or the user is told it hasn't).
+- Every user-visible change has been exercised in the browser — by `e2e/` where it can be (or the user is told it hasn't).
 - Lint has 0 errors (the build fails otherwise); don't add rules to the warning list in `eslint.config.js` to get a change through.
 - Dates use the local helpers in `src/lib/utils.ts`, never `toISOString().slice(0, 10)`.
 

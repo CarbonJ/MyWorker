@@ -424,7 +424,7 @@ export default function Settings() {
                       aria-label="Display name"
                     />
                     <p className="text-xs text-muted-foreground">
-                      Shown in the browser tab and nav bar, e.g. "Work Notebook" for screen shares. Leave empty for {DEFAULT_APP_NAME}.
+                      Shown in the browser tab, nav bar and an installed app's window, e.g. "Work Notebook" for screen shares. Leave empty for {DEFAULT_APP_NAME}.
                     </p>
                   </div>
                 </div>

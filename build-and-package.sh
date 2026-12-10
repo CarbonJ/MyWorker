@@ -48,6 +48,14 @@ npm test
 echo "▶ Building MyWorker..."
 npm run build
 
+echo "▶ Browser tests of the built app (startup, folder save, reload, search, offline, display name)..."
+E2E_BROWSER="${MYWORKER_E2E_BROWSER:-/Applications/Chromium.app/Contents/MacOS/Chromium}"
+if [ -x "$E2E_BROWSER" ]; then
+  MYWORKER_E2E_BROWSER="$E2E_BROWSER" npx playwright test
+else
+  echo "⚠️  Skipped: no Chromium at $E2E_BROWSER (set MYWORKER_E2E_BROWSER to a Chrome/Edge/Chromium binary)."
+fi
+
 echo "▶ Creating $OUTPUT_ZIP..."
 rm -f "$OUTPUT_ZIP"
 cd "$DIST_DIR"
