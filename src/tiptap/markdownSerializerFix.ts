@@ -1,25 +1,44 @@
 /**
- * Works around a tiptap-markdown 0.9 bug that drops the opening delimiter of
- * bold/italic/highlight text at the start of a list item, task, quote or
- * heading: "- **Title**" is saved as "- Title**", which then reloads as plain
- * or italic text with stray asterisks.
+ * Fixes two ways tiptap-markdown 0.9 changes text when it saves markdown.
  *
- * tiptap-markdown adds its own pass that moves whitespace out of marks, but it
- * records where a mark opens before the block prefix ("- ", "> ", "## ") is
- * written, so it trims the wrong characters. prosemirror-markdown (1.11+)
- * already moves that whitespace itself, so serializing with its plain state
- * gives the same output minus the bug.
+ * 1. Lost delimiters: it dropped the opening delimiter of bold/italic/highlight
+ *    text at the start of a list item, task, quote or heading: "- **Title**"
+ *    was saved as "- Title**", which reloads as plain or italic text with stray
+ *    asterisks. Its own pass that moves whitespace out of marks records where a
+ *    mark opens before the block prefix ("- ", "> ", "## ") is written, so it
+ *    trims the wrong characters. prosemirror-markdown (1.11+) already moves that
+ *    whitespace itself, so we serialize with its plain state instead.
  *
- * Must be listed after the Markdown extension (it replaces that extension's
- * serializer.serialize, which getMarkdown() and copying both call).
+ * 2. Lost blank lines: markdown folds any run of blank lines into one paragraph
+ *    break, and a line break at the end of a paragraph is dropped. An empty
+ *    paragraph is saved as a line holding a non-breaking space (BLANK_LINE),
+ *    and a trailing line break as "\" + newline + BLANK_LINE. On load, those
+ *    placeholders are removed again (updateDOM), so the editor shows plain empty
+ *    lines and the read-only views show a blank line.
+ *
+ * Priority is below the Markdown extension's (100) so this runs after it has
+ * created its serializer; replacing serializer.serialize covers getMarkdown()
+ * and copying.
  */
 
 import { Extension } from '@tiptap/core'
 import { MarkdownSerializerState } from 'prosemirror-markdown'
 import type { Node as PMNode } from '@tiptap/pm/model'
 
+export const BLANK_LINE = ' '
+
+type NodeSerializer = (state: SerializerState, node: PMNode, parent: PMNode, index: number) => void
+
+interface SerializerState {
+  renderContent: (content: PMNode) => void
+  renderInline: (node: PMNode) => void
+  closeBlock: (node: PMNode) => void
+  write: (content?: string) => void
+  out: string
+}
+
 interface TiptapMarkdownSerializer {
-  nodes: unknown
+  nodes: Record<string, NodeSerializer>
   marks: unknown
   serialize: (content: PMNode) => string
 }
@@ -27,17 +46,71 @@ interface TiptapMarkdownSerializer {
 // The state's constructor and output are public at runtime but left out of
 // prosemirror-markdown's type declarations.
 const PlainState = MarkdownSerializerState as unknown as new (
-  nodes: unknown, marks: unknown, options: { hardBreakNodeName: string },
-) => { renderContent: (content: PMNode) => void; out: string }
+  nodes: Record<string, NodeSerializer>, marks: unknown, options: { hardBreakNodeName: string },
+) => SerializerState
+
+/** Whether anything other than empty paragraphs follows this child. */
+function hasContentAfter(parent: PMNode, index: number): boolean {
+  for (let i = index + 1; i < parent.childCount; i++) {
+    const n = parent.child(i)
+    if (n.type.name !== 'paragraph' || n.content.size > 0) return true
+  }
+  return false
+}
+
+/** Whether only hard breaks follow this child in its textblock. */
+function isTrailingBreak(parent: PMNode, index: number): boolean {
+  for (let i = index + 1; i < parent.childCount; i++) {
+    if (parent.child(i).type.name !== 'hardBreak') return false
+  }
+  return true
+}
 
 export const MarkdownSerializerFix = Extension.create({
   name: 'markdownSerializerFix',
+  priority: 50,
+
+  addStorage() {
+    return {
+      markdown: {
+        parse: {
+          // Turn the saved placeholders back into empty lines
+          updateDOM(element: HTMLElement) {
+            element.querySelectorAll('p').forEach(p => {
+              const last = p.lastChild
+              if (last?.nodeType !== Node.TEXT_NODE || last.textContent !== BLANK_LINE) return
+              const prev = last.previousSibling
+              if (!prev || (prev.nodeType === Node.ELEMENT_NODE && (prev as Element).tagName === 'BR')) last.remove()
+            })
+          },
+        },
+      },
+    }
+  },
+
   onBeforeCreate() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const serializer = (this.editor.storage as any).markdown?.serializer as TiptapMarkdownSerializer | undefined
     if (!serializer) return
     serializer.serialize = content => {
-      const state = new PlainState(serializer.nodes, serializer.marks, { hardBreakNodeName: 'hardBreak' })
+      const nodes = { ...serializer.nodes }
+      const paragraph = nodes.paragraph
+      nodes.paragraph = (state, node, parent, index) => {
+        // Empty lines between content (not inside lists, and not at the end of the note)
+        if (node.content.size === 0 && !/item$/i.test(parent.type.name) && hasContentAfter(parent, index)) {
+          state.write(BLANK_LINE)
+          state.closeBlock(node)
+          return
+        }
+        paragraph(state, node, parent, index)
+      }
+      const hardBreak = nodes.hardBreak
+      nodes.hardBreak = (state, node, parent, index) => {
+        if (!isTrailingBreak(parent, index)) return hardBreak(state, node, parent, index)
+        state.write('\\\n')
+        if (index === parent.childCount - 1) state.write(BLANK_LINE)
+      }
+      const state = new PlainState(nodes, serializer.marks, { hardBreakNodeName: 'hardBreak' })
       state.renderContent(content)
       return state.out
     }
