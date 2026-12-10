@@ -3,10 +3,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useEditor, useEditorState, EditorContent } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
-import StarterKit from '@tiptap/starter-kit'
-import { Markdown } from 'tiptap-markdown'
 import Placeholder from '@tiptap/extension-placeholder'
-import Link from '@tiptap/extension-link'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -14,38 +11,15 @@ import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { Label } from '@/components/ui/label'
 import type { WikiEntity } from '@/types'
 import { Maximize2, Fullscreen, Minimize2, Bold, Italic, Heading1, Heading2, Heading3, Pilcrow, Code2, Highlighter, Strikethrough, Code, Link2, Quote, ListChecks, List, ListOrdered } from 'lucide-react'
-import { Table as TipTapTable, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
+import { editorMarkdown, markdownExtensions } from '@/tiptap/markdownExtensions'
 import { ToolbarBtn, TableInsertPopover, TableControlsRow } from '@/components/MarkdownTableControls'
-import Highlight from '@tiptap/extension-highlight'
-import Typography from '@tiptap/extension-typography'
-import markdownItMark from 'markdown-it-mark'
 import { toast } from 'sonner'
-import { AssetImage } from '@/tiptap/assetImage'
-import { MarkdownSerializerFix } from '@/tiptap/markdownSerializerFix'
 import { assetsSupported, saveAssetImage, buildAssetSrc, DEFAULT_ASSET_WIDTH } from '@/db/assets'
 import { findHashtags, tagKey } from '@/lib/tags'
 import { entityRoute } from '@/lib/wikiRoutes'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { useTagNames } from '@/hooks/useTagNames'
 import { LinkDialog, type LinkDraft } from '@/components/LinkDialog'
-
-// Extend Highlight with tiptap-markdown serializer so ==text== roundtrips correctly.
-const HighlightMarkdown = Highlight.extend({
-  addStorage() {
-    return {
-      markdown: {
-        serialize: { open: '==', close: '==', mixable: true, expelEnclosingWhitespace: true },
-        parse: {
-          setup(md: { use: (plugin: unknown) => void }) {
-            md.use(markdownItMark)
-          },
-        },
-      },
-    }
-  },
-})
 
 const ENTITY_LABEL: Record<WikiEntity['type'], string> = { page: 'Note', project: 'Project', contact: 'Contact', area: 'Area' }
 
@@ -196,18 +170,6 @@ const MarkdownBlockPasteExtension = Extension.create({
 
 type SizeMode = 'default' | 'large' | 'fullscreen'
 
-// Unescape patterns that prosemirror-markdown escapes unnecessarily.
-// 1. Bracket-escaped link patterns: \[text\](url) → [text](url)
-// 2. Escaped horizontal rules: \--- → ---  (Espanso templates paste --- and it gets escaped)
-// 3. Escaped list markers at line start: \- → -
-// 4. Escaped bracket characters: \[ → [  and  \] → ]  (wiki links, etc.)
-const unescapeLinks = (s: string) =>
-  s.replace(/\\\[([^\]\\]+)\\\]\(([^)]+)\)/g, '[$1]($2)')
-   .replace(/^\\---$/gm, '---')
-   .replace(/^\\- /gm, '- ')
-   .replace(/\\\[/g, '[')
-   .replace(/\\\]/g, ']')
-
 interface Props {
   id: string
   label?: string
@@ -335,24 +297,8 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
 
   const editor = useEditor({
     extensions: [
-      // Code is not prose: no spellcheck squiggles inside it
-      StarterKit.configure({
-        code: { HTMLAttributes: { spellcheck: 'false' } },
-        codeBlock: { HTMLAttributes: { spellcheck: 'false' } },
-      }),
-      Markdown.configure({ html: false, tightLists: true }),
-      MarkdownSerializerFix,
+      ...markdownExtensions(),
       Placeholder.configure({ placeholder: placeholder ?? '' }),
-      Link.configure({ openOnClick: false, autolink: false }),
-      TipTapTable.configure({ resizable: false }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      HighlightMarkdown,
-      Typography,
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      AssetImage,
       MarkdownBlockPasteExtension,
       NoSpellcheckUrlsExtension,
       ...(enableWikiLinks ? [wikiLinkExtension] : []),
@@ -460,10 +406,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       // setContent resets ProseMirror's undo history — calling it for our own
       // edits would wipe Cmd+Z history after every keystroke.
       isInternalUpdateRef.current = true
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let md: string = (editor.storage as any).markdown.getMarkdown()
-      md = unescapeLinks(md)
-      onChange(md)
+      onChange(editorMarkdown(editor))
     },
   })
 

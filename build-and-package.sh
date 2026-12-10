@@ -15,7 +15,31 @@ VERSION=$(node -p "require('./package.json').version")
 OUTPUT_ZIP="myworker-app-v${VERSION}.zip"
 echo "▶ Packaging version $VERSION..."
 
-echo "▶ Running tests (includes backup-coverage guard)..."
+echo "▶ Checking dependencies..."
+# Installed packages must match package-lock.json exactly (offline check)
+if ! npm ls --all >/dev/null 2>&1; then
+  echo "❌ node_modules doesn't match package-lock.json. Run: npm ci"
+  exit 1
+fi
+# Registry signatures and known vulnerabilities in shipped (non-dev) packages.
+# These need the network: offline they warn instead of failing.
+run_online_check() {
+  local label="$1"; shift
+  local out
+  if out=$("$@" 2>&1); then
+    echo "  ✓ $label"
+  elif echo "$out" | grep -qiE "ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|network"; then
+    echo "  ⚠ $label skipped (offline)"
+  else
+    echo "$out"
+    echo "❌ $label failed"
+    exit 1
+  fi
+}
+run_online_check "Registry signatures" npm audit signatures
+run_online_check "No high/critical advisories in shipped packages" npm audit --omit=dev --audit-level=high
+
+echo "▶ Running tests (includes backup-coverage and vendored-engine checksums)..."
 npm test
 
 echo "▶ Building MyWorker..."

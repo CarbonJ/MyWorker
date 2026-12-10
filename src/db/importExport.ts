@@ -64,7 +64,7 @@ export async function importFromJson(file: File): Promise<void> {
  * automatic OneDrive backup (myworker-data.json) instead of an uploaded file.
  */
 export async function restoreFromData(raw: unknown): Promise<void> {
-  const data = validateBackupData(raw)
+  const data = validateBackupData(raw, __APP_VERSION__)
 
   // All destructive operations run inside a transaction.
   // If anything fails after the deletes, the database rolls back

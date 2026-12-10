@@ -11,6 +11,8 @@ import { EXPORT_FORMAT_VERSION } from './backupSchema'
 
 export interface ExportData {
   version: number
+  /** App version that wrote the file (absent before 3.33.0) */
+  appVersion?: string
   exportedAt?: string
   savedAt?: string
   projects: Record<string, unknown>[]
@@ -31,6 +33,20 @@ export interface ExportData {
   localPrefs?: Record<string, string>
 }
 
+/**
+ * Compares "major.minor.patch" versions: negative when a < b, 0 when equal,
+ * positive when a > b. Missing or non-numeric parts count as 0.
+ */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map(n => parseInt(n, 10) || 0)
+  const pb = b.split('.').map(n => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
 /** Matches YYYY-MM-DD (basic ISO date format check). */
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -44,8 +60,10 @@ function requireIsoDate(value: unknown, label: string): void {
 /**
  * Validate a parsed backup object. Throws with a specific message on the
  * first problem found; returns the object typed as ExportData on success.
+ * `appVersion` is the running app's version: a file written by a newer app
+ * may hold fields this one would drop, so it is refused.
  */
-export function validateBackupData(raw: unknown): ExportData {
+export function validateBackupData(raw: unknown, appVersion?: string): ExportData {
   const data = raw as ExportData
 
   // --- Top-level shape ---
@@ -55,6 +73,11 @@ export function validateBackupData(raw: unknown): ExportData {
   if (data.version > EXPORT_FORMAT_VERSION) {
     throw new Error(
       `Backup format v${data.version} is newer than this app supports (v${EXPORT_FORMAT_VERSION}). Update the app first.`,
+    )
+  }
+  if (appVersion && typeof data.appVersion === 'string' && compareVersions(data.appVersion, appVersion) > 0) {
+    throw new Error(
+      `This data was saved by a newer version of the app (${data.appVersion}; this is ${appVersion}). Update the app first so nothing is lost.`,
     )
   }
   const optionalArrayKeys = [

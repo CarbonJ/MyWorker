@@ -301,7 +301,7 @@ async function restoreAfterWipe(dirHandle: FileSystemDirectoryHandle | null): Pr
  * meeting notes) so a restore brings back settings, not just data.
  */
 export async function snapshotUserData(): Promise<Record<string, unknown>> {
-  const data: Record<string, unknown> = { version: EXPORT_FORMAT_VERSION }
+  const data: Record<string, unknown> = { version: EXPORT_FORMAT_VERSION, appVersion: __APP_VERSION__ }
   for (const { table, key } of BACKUP_TABLES) {
     // Table names come from the hard-coded registry, never from user input.
     data[key] = await query(`SELECT * FROM ${table} ORDER BY id ASC`)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { validateBackupData } from './backupValidation'
+import { compareVersions, validateBackupData } from './backupValidation'
 
 const project = {
   id: 1, work_item: 'Alpha', work_desc: '', rag_status: 'Green',
@@ -37,7 +37,20 @@ describe('validateBackupData', () => {
   })
 
   it('rejects versions newer than the app supports', () => {
-    expect(() => validateBackupData({ version: 3, projects: [] })).toThrow(/newer than this app supports/)
+    expect(() => validateBackupData({ version: 4, projects: [] })).toThrow(/newer than this app supports/)
+  })
+
+  it('rejects files saved by a newer app version', () => {
+    expect(() => validateBackupData({ version: 3, appVersion: '3.34.0', projects: [] }, '3.33.0')).toThrow(/newer version of the app/)
+    expect(() => validateBackupData({ version: 3, appVersion: '3.33.0', projects: [] }, '3.33.0')).not.toThrow()
+    expect(() => validateBackupData({ version: 3, appVersion: '3.9.9', projects: [] }, '3.33.0')).not.toThrow()
+    expect(() => validateBackupData({ version: 2, projects: [] }, '3.33.0')).not.toThrow()
+  })
+
+  it('compares versions numerically', () => {
+    expect(compareVersions('3.10.0', '3.9.9')).toBeGreaterThan(0)
+    expect(compareVersions('3.32.1', '3.32.1')).toBe(0)
+    expect(compareVersions('3.32', '3.32.1')).toBeLessThan(0)
   })
 
   it('rejects wrong-typed optional sections', () => {

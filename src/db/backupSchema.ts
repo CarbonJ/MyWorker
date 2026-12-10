@@ -48,5 +48,13 @@ export const DERIVED_TABLES: { table: string; reason: string }[] = [
   { table: 'app_metadata', reason: 'device-local state (integrity timestamps, seed flags)' },
 ]
 
-/** Highest backup format version this build can read and write. */
-export const EXPORT_FORMAT_VERSION = 2
+/**
+ * Highest backup format version this build can read and write.
+ * v3 (3.33.0): same layout as v2, bumped because v2 apps silently drop the
+ * tables and columns added since (journal, metrics, trash, project focus) and
+ * then save the smaller copy back over the folder file. Raising it makes every
+ * older install refuse newer files. Files also carry `appVersion`, which
+ * validateBackupData checks, so later schema additions are covered without
+ * another bump.
+ */
+export const EXPORT_FORMAT_VERSION = 3
