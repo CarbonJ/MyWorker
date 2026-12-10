@@ -3,7 +3,10 @@
  *
  * Architecture:
  * - SQLite runs on the main thread using the wa-sqlite ASYNC WASM build
+ *   (src/vendor/wa-sqlite, see VERSION.md there)
  * - IDBBatchAtomicVFS stores the working database in IndexedDB
+ *   ("myworker-sqlite-2"; a database left by the previous engine in
+ *   "myworker-sqlite" is copied over once — migrateFromLegacyEngine)
  *   (works on the main thread, unlike AccessHandlePoolVFS which requires a Worker)
  * - On every write the database is also exported and written to the user-chosen
  *   FileSystemDirectoryHandle (OneDrive folder) for persistence/sync/versioning
@@ -28,14 +31,20 @@ import { BACKUP_TABLES, DERIVED_TABLES, EXPORT_FORMAT_VERSION } from './backupSc
 import { assessDrop, countRecords, type DataDrop, type RecordCounts } from '@/lib/dataGuard'
 import { snapshotsToPrune } from '@/lib/snapshotRetention'
 import { withTimeout } from '@/lib/withTimeout'
+import { countTables, readDatabase, summarizeDump, writeDatabase, type SqlRunner } from './engineMigration'
 
 const DB_NAME = 'myworker.db'
-const IDB_NAME = 'myworker-sqlite'
+/** IndexedDB database holding the working copy (current engine) */
+const IDB_NAME = 'myworker-sqlite-2'
+/** IndexedDB database of the previous engine; read once, then deleted */
+const LEGACY_IDB_NAME = 'myworker-sqlite'
+/** The engine's WASM file, versioned so a cached binary is never paired with different glue code */
+const ENGINE_WASM = 'wa-sqlite-async-2.0.10.wasm'
+const LEGACY_ENGINE_WASM = 'wa-sqlite-legacy-async.wasm'
 
-/** Wipe the IDBBatchAtomicVFS IndexedDB so we can start with a clean database. */
-async function deleteIdb(): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const req = indexedDB.deleteDatabase(IDB_NAME)
+function deleteIdbByName(name: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(name)
     req.onsuccess = () => resolve()
     req.onerror = () => reject(req.error)
     req.onblocked = () => {
@@ -43,6 +52,71 @@ async function deleteIdb(): Promise<void> {
       resolve() // proceed anyway
     }
   })
+}
+
+/**
+ * Wipe this browser's working copy so we can start with a clean database.
+ * Removes the previous engine's copy too, or the next start would copy that
+ * older data back in.
+ */
+async function deleteIdb(): Promise<void> {
+  await deleteIdbByName(IDB_NAME)
+  await deleteIdbByName(LEGACY_IDB_NAME)
+}
+
+/** Whether an IndexedDB database exists, without creating it. */
+function idbExists(name: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const req = indexedDB.open(name)
+    req.onupgradeneeded = event => {
+      // Version 0 means it didn't exist: abort so nothing is created
+      if (event.oldVersion === 0) req.transaction?.abort()
+    }
+    req.onsuccess = () => { req.result.close(); resolve(true) }
+    req.onerror = () => resolve(false)
+  })
+}
+
+/** Reads the whole database left by the previous SQLite engine. */
+async function readLegacyDatabase() {
+  const [{ default: LegacyFactory }, LegacySQLite, { IDBBatchAtomicVFS: LegacyVFS }] = await Promise.all([
+    import('@/vendor/wa-sqlite-legacy/wa-sqlite-async.mjs'),
+    import('@/vendor/wa-sqlite-legacy/sqlite-api.js'),
+    import('@/vendor/wa-sqlite-legacy/examples/IDBBatchAtomicVFS.js'),
+  ])
+  const module = await LegacyFactory({ locateFile: () => `/${LEGACY_ENGINE_WASM}` })
+  const sqlite = LegacySQLite.Factory(module)
+  const vfs = new LegacyVFS(LEGACY_IDB_NAME)
+  sqlite.vfs_register(vfs, false)
+  const db = await sqlite.open_v2(DB_NAME, LegacySQLite.SQLITE_OPEN_READWRITE, vfs.name)
+  try {
+    return await readDatabase((sql, params) => exec(sqlite, db, sql, params as SQLiteCompatibleType[]))
+  } finally {
+    await sqlite.close(db)
+    await vfs.close()
+  }
+}
+
+/**
+ * One-time move from the previous SQLite engine: when the new database is
+ * empty and the old one exists, copy everything across (verified in
+ * writeDatabase), then delete the old one. Deleting it matters: an older app
+ * version would otherwise open that stale copy later. If the copy fails, the
+ * new database is left empty and the old one untouched, so the next start
+ * tries again.
+ */
+async function migrateFromLegacyEngine(run: SqlRunner): Promise<void> {
+  if (!(await idbExists(LEGACY_IDB_NAME))) return
+  if (await countTables(run) > 0) {
+    // Already copied; the old copy's earlier delete didn't finish
+    await deleteIdbByName(LEGACY_IDB_NAME).catch(err => console.warn('[db] Removing the old engine database failed', err))
+    return
+  }
+  console.log('[MyWorker] Copying the database to the new SQLite engine…')
+  const dump = await readLegacyDatabase()
+  await writeDatabase(run, dump)
+  console.log(`[MyWorker] Database copied (${summarizeDump(dump)})`)
+  await deleteIdbByName(LEGACY_IDB_NAME).catch(err => console.warn('[db] Removing the old engine database failed', err))
 }
 
 /**
@@ -119,13 +193,13 @@ async function _initDb(
 
   // Async WASM build — works on the main thread
   const module = await SQLiteAsyncESMFactory({
-    locateFile: (file: string) => `/${file}`,
+    locateFile: () => `/${ENGINE_WASM}`,
   })
   const sqlite = SQLite.Factory(module)
 
   // IDBBatchAtomicVFS — stores database pages in IndexedDB, main-thread compatible
-  // Works in Chrome, Edge, and Firefox. No isReady on this VFS.
-  const vfs = new IDBBatchAtomicVFS(IDB_NAME)
+  // Works in Chrome, Edge, and Firefox.
+  const vfs = await IDBBatchAtomicVFS.create(IDB_NAME, module)
   sqlite.vfs_register(vfs, true)
 
   // Open (or create) the database
@@ -141,6 +215,9 @@ async function _initDb(
 
   instance = { sqlite, db, vfs, dirHandle }
   folderSyncState = dirHandle ? 'unchecked' : 'ok'
+
+  // First start on this engine: bring over the previous engine's database
+  await migrateFromLegacyEngine((sql, params) => exec(sqlite, db, sql, params as SQLiteCompatibleType[]))
 
   // Run migrations (creates tables, FTS index, triggers, etc.)
   await runMigrations(instance)

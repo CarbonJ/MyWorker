@@ -33,17 +33,11 @@ export default defineConfig({
       workbox: {
         skipWaiting: true,
         clientsClaim: true,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        // The SQLite engine's .wasm is precached too, so the first start after an
+        // update (including the one-time engine migration) works offline
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
         // The app is one bundle and must be precached to work offline; it passed the 2 MiB default
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        // WASM files are large — cache them at runtime on first fetch
-        runtimeCaching: [
-          {
-            urlPattern: /\.wasm$/,
-            handler: 'CacheFirst',
-            options: { cacheName: 'wasm-cache' },
-          },
-        ],
       },
       manifest: {
         name: 'MyWorker',

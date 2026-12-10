@@ -51,7 +51,8 @@ const IDB_STORE = 'handles'
 const IDB_KEY = 'folderHandle'
 
 // Steps that read the whole database or data file get longer than the default
-const OPEN_DB_TIMEOUT_MS = 30000
+// (opening also copies the database once after the SQLite engine upgrade)
+const OPEN_DB_TIMEOUT_MS = 90000
 const FOLDER_CHECK_TIMEOUT_MS = 45000
 const STARTUP_TASKS_TIMEOUT_MS = 20000
 
