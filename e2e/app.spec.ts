@@ -137,8 +137,8 @@ test('a backup imports in the browser; Data Health and the snapshot check report
 
 test('the report export narrows by RAG and status and downloads the brief layout', async ({ page }) => {
   await startFresh(page)
-  const project = (id: number, name: string, rag: string, statusId: number) => ({
-    id, work_item: name, work_desc: '', rag_status: rag, priority_id: null, latest_status: `${name} status`,
+  const project = (id: number, name: string, rag: string, statusId: number, priorityId: number) => ({
+    id, work_item: name, work_desc: '', rag_status: rag, priority_id: priorityId, latest_status: `${name} status`,
     product_area_id: 10, status_id: statusId, stakeholders: '[]', outcome: `${name} outcome`, business_value: `${name} value`,
     created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00',
   })
@@ -148,9 +148,11 @@ test('the report export narrows by RAG and status and downloads the brief layout
       { id: 10, type: 'product_area', label: 'Third Party', sort_order: 0, color: '' },
       { id: 30, type: 'project_status', label: 'Active', sort_order: 0, color: '' },
       { id: 31, type: 'project_status', label: 'Planning', sort_order: 1, color: '' },
+      { id: 40, type: 'priority', label: 'High', sort_order: 0, color: '' },
+      { id: 41, type: 'priority', label: 'Low', sort_order: 1, color: '' },
     ],
     tasks: [], workLogEntries: [], contacts: [], notebookPages: [], savedViews: [], trash: [], journalEntries: [],
-    projects: [project(1, 'Red One', 'Red', 30), project(2, 'Amber One', 'Amber', 31), project(3, 'Green One', 'Green', 30)],
+    projects: [project(1, 'Red One', 'Red', 30, 40), project(2, 'Amber One', 'Amber', 31, 40), project(3, 'Green One', 'Green', 30, 40), project(4, 'Red Low', 'Red', 30, 41)],
   }
   await page.goto('/settings?tab=data')
   await page.locator('input[type="file"][accept*="json"]').setInputFiles({
@@ -162,10 +164,11 @@ test('the report export narrows by RAG and status and downloads the brief layout
   await page.goto('/reporting')
   await page.getByRole('button', { name: 'Export…' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('3 of 3 projects included')
+  await expect(dialog).toContainText('4 of 4 projects included')
   await dialog.getByRole('button', { name: 'Green', exact: true }).click()
   await dialog.getByRole('button', { name: 'Planning', exact: true }).click()
-  await expect(dialog).toContainText('1 of 3 projects included')
+  await dialog.getByRole('button', { name: 'Low', exact: true }).click()
+  await expect(dialog).toContainText('1 of 4 projects included')
   await dialog.getByRole('button', { name: 'Brief (one-liner)' }).click()
 
   const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export All' }).click()])
@@ -175,4 +178,5 @@ test('the report export narrows by RAG and status and downloads the brief layout
   expect(text).toContain('**Status** : *Red One status*')
   expect(text).not.toContain('Amber One')
   expect(text).not.toContain('Green One')
+  expect(text).not.toContain('Red Low')
 })

@@ -17,14 +17,16 @@ export interface TemplateRenderOpts {
 
 export const RAG_ORDER: RagStatus[] = ['Red', 'Amber', 'Green']
 
-/** What an export leaves out: RAG values and project statuses (null = no status). */
+/** What an export leaves out: RAG values, project statuses and priorities (null = none set). */
 export interface ReportFilter {
   excludedRag: Set<RagStatus>
   excludedStatus: Set<number | null>
+  excludedPriority: Set<number | null>
 }
 
 export function applyReportFilter(projects: Project[], f: ReportFilter): Project[] {
-  return projects.filter(p => !f.excludedRag.has(p.ragStatus) && !f.excludedStatus.has(p.statusId))
+  return projects.filter(p => !f.excludedRag.has(p.ragStatus) && !f.excludedStatus.has(p.statusId)
+    && !f.excludedPriority.has(p.priorityId))
 }
 
 /** The report's "Generated" date, always MM/DD/YYYY. */

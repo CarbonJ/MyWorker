@@ -149,18 +149,23 @@ describe('reportDate', () => {
 
 describe('applyReportFilter', () => {
   const ps = [
-    makeProject({ id: 1, workItem: 'R1', ragStatus: 'Red', statusId: 30 }),
-    makeProject({ id: 2, workItem: 'A1', ragStatus: 'Amber', statusId: 31 }),
+    makeProject({ id: 1, workItem: 'R1', ragStatus: 'Red', statusId: 30, priorityId: 20 }),
+    makeProject({ id: 2, workItem: 'A1', ragStatus: 'Amber', statusId: 31, priorityId: 21 }),
     makeProject({ id: 3, workItem: 'G0', ragStatus: 'Green', statusId: null }),
   ]
-  const names = (f: Parameters<typeof applyReportFilter>[1]) => applyReportFilter(ps, f).map(p => p.workItem)
+  type Excluded = Partial<Parameters<typeof applyReportFilter>[1]>
+  const names = (f: Excluded) => applyReportFilter(ps, {
+    excludedRag: new Set(), excludedStatus: new Set(), excludedPriority: new Set(), ...f,
+  }).map(p => p.workItem)
 
   it('keeps everything with nothing excluded', () => {
-    expect(names({ excludedRag: new Set(), excludedStatus: new Set() })).toEqual(['R1', 'A1', 'G0'])
+    expect(names({})).toEqual(['R1', 'A1', 'G0'])
   })
-  it('combines RAG and status (including no status)', () => {
-    expect(names({ excludedRag: new Set(['Green']), excludedStatus: new Set() })).toEqual(['R1', 'A1'])
-    expect(names({ excludedRag: new Set(), excludedStatus: new Set([null]) })).toEqual(['R1', 'A1'])
+  it('combines RAG, status and priority (including none set)', () => {
+    expect(names({ excludedRag: new Set(['Green']) })).toEqual(['R1', 'A1'])
+    expect(names({ excludedStatus: new Set([null]) })).toEqual(['R1', 'A1'])
+    expect(names({ excludedPriority: new Set([21, null]) })).toEqual(['R1'])
+    expect(names({ excludedRag: new Set(['Red']), excludedPriority: new Set([null]) })).toEqual(['A1'])
     expect(names({ excludedRag: new Set(['Red']), excludedStatus: new Set([31]) })).toEqual(['G0'])
   })
 })

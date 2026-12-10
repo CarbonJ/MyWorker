@@ -215,19 +215,23 @@ export function ReportingExportModal({
   const [clipboardCopied, setClipboardCopied] = useState(false)
   const [excludedRag, setExcludedRag] = useState<Set<RagStatus>>(new Set())
   const [excludedStatus, setExcludedStatus] = useState<Set<number | null>>(new Set())
+  const [excludedPriority, setExcludedPriority] = useState<Set<number | null>>(new Set())
 
-  // RAG and status narrow every export below, by project, by area or all
+  // RAG, status and priority narrow every export below, by project, by area or all
   const projects = useMemo(
-    () => applyReportFilter(allProjects, { excludedRag, excludedStatus }),
-    [allProjects, excludedRag, excludedStatus],
+    () => applyReportFilter(allProjects, { excludedRag, excludedStatus, excludedPriority }),
+    [allProjects, excludedRag, excludedStatus, excludedPriority],
   )
-  const statusChips = useMemo(() => {
-    const chips: { id: number | null; label: string }[] = projectStatuses
-      .filter(s => allProjects.some(p => p.statusId === s.id))
-      .map(s => ({ id: s.id, label: s.label }))
-    if (allProjects.some(p => p.statusId === null)) chips.push({ id: null, label: 'No status' })
+  // A chip for each value in use, plus "No …" when some projects have none
+  const chipsFor = (options: DropdownOption[], valueOf: (p: Project) => number | null, none: string) => {
+    const chips: { id: number | null; label: string }[] = options
+      .filter(o => allProjects.some(p => valueOf(p) === o.id))
+      .map(o => ({ id: o.id, label: o.label }))
+    if (allProjects.some(p => valueOf(p) === null)) chips.push({ id: null, label: none })
     return chips
-  }, [allProjects, projectStatuses])
+  }
+  const statusChips = chipsFor(projectStatuses, p => p.statusId, 'No status')
+  const priorityChips = chipsFor(priorities, p => p.priorityId, 'No priority')
 
   const renderOpts = { priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics }
   const tmpl = template(exportFormat)
@@ -285,7 +289,7 @@ export function ReportingExportModal({
         <DialogHeader>
           <DialogTitle>Export Report</DialogTitle>
           <DialogDescription>
-            Narrow by RAG and status, then export by project, by area or everything.
+            Narrow by RAG, priority and status, then export by project, by area or everything.
           </DialogDescription>
         </DialogHeader>
 
@@ -298,7 +302,16 @@ export function ReportingExportModal({
                   onToggle={() => setExcludedRag(toggle(excludedRag, r))} />
               ))}
             </div>
-            {statusChips.length > 0 && (
+            {priorityChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground w-12">Priority</span>
+              {priorityChips.map(c => (
+                <FilterChip key={c.id ?? 'none'} label={c.label} on={!excludedPriority.has(c.id)}
+                  onToggle={() => setExcludedPriority(toggle(excludedPriority, c.id))} />
+              ))}
+            </div>
+          )}
+          {statusChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-xs text-muted-foreground w-12">Status</span>
                 {statusChips.map(c => (
