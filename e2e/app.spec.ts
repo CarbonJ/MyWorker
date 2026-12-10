@@ -4,6 +4,7 @@
  * folder-save code runs and its files can be read back.
  */
 
+import { readFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
 
 /** "Choose storage folder" picks the browser's private file system. */
@@ -132,4 +133,46 @@ test('a backup imports in the browser; Data Health and the snapshot check report
   await page.goto('/settings?tab=data')
   await page.getByRole('button', { name: 'Check that they read back' }).click()
   await expect(page.getByText(/All \d+ saved copies read back correctly/)).toBeVisible()
+})
+
+test('the report export narrows by RAG and status and downloads the brief layout', async ({ page }) => {
+  await startFresh(page)
+  const project = (id: number, name: string, rag: string, statusId: number) => ({
+    id, work_item: name, work_desc: '', rag_status: rag, priority_id: null, latest_status: `${name} status`,
+    product_area_id: 10, status_id: statusId, stakeholders: '[]', outcome: `${name} outcome`, business_value: `${name} value`,
+    created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00',
+  })
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [
+      { id: 10, type: 'product_area', label: 'Third Party', sort_order: 0, color: '' },
+      { id: 30, type: 'project_status', label: 'Active', sort_order: 0, color: '' },
+      { id: 31, type: 'project_status', label: 'Planning', sort_order: 1, color: '' },
+    ],
+    tasks: [], workLogEntries: [], contacts: [], notebookPages: [], savedViews: [], trash: [], journalEntries: [],
+    projects: [project(1, 'Red One', 'Red', 30), project(2, 'Amber One', 'Amber', 31), project(3, 'Green One', 'Green', 30)],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+
+  await page.goto('/reporting')
+  await page.getByRole('button', { name: 'Export…' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('3 of 3 projects included')
+  await dialog.getByRole('button', { name: 'Green', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Planning', exact: true }).click()
+  await expect(dialog).toContainText('1 of 3 projects included')
+  await dialog.getByRole('button', { name: 'Brief (one-liner)' }).click()
+
+  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export All' }).click()])
+  const text = await readFile((await download.path())!, 'utf8')
+  expect(text).toMatch(/^# Status Report: Brief\n_Generated \d\d\/\d\d\/\d{4}_\n\n## Third Party\n\n### Red One\n/)
+  expect(text).toContain('**Desired Outcome:** Red One outcome  | **Value**: Red One value')
+  expect(text).toContain('**Status** : *Red One status*')
+  expect(text).not.toContain('Amber One')
+  expect(text).not.toContain('Green One')
 })

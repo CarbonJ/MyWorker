@@ -1,43 +1,45 @@
-# Project Status Report: Detailed
-_Generated {{date}}_
+# Project Status Report
+_Generated {{date}} · {{projectsLabel}}_
+
+## Summary
+
+| RAG | Projects |
+|---|---|
+| 🔴 Red | {{redCount}} |
+| 🟡 Amber | {{amberCount}} |
+| 🟢 Green | {{greenCount}} |
+
+Overdue tasks: {{overdueTaskCount}} · No activity for 14+ days: {{staleCount}} · No due date: {{noDueDateCount}}
+
+**By area**
+- {{area}}: {{projectsLabel}} — 🔴 {{areaRed}} 🟡 {{areaAmber}} 🟢 {{areaGreen}}
+
+**Red with overdue tasks**
+- {{workItem}} — {{overdueTaskCount}} overdue task(s)
 
 ---
 
 ## {{Area}}
 
-### {{workItem}}
+### {{RAG_EMOJI}} {{workItem}}
 
-| Field | Value |
-|---|---|
-| Outcome | {{outcome}} |
-| Business Value | {{businessValue}} |
-| Metrics | {{metrics}} |
-| RAG | {{RAG_EMOJI}} {{ragStatus}} |
-| Status | {{projectStatus}} |
-| Priority | {{priority}} |
-| Due Date | {{dueDate}} |
-| Staleness | {{daysSinceLastLog}}d |
-| Latest Status | {{latestStatus}} |
-| Latest Update | **{{latestLogDate}}:** {{latestLogNote}} |
-| Open / In Progress | {{openTaskCount}} open / {{inProgressTaskCount}} in progress |
-| Stakeholders | {{stakeholders}} |
+**RAG:** {{ragStatus}} | **Status:** {{projectStatus}} | **Priority:** {{priority}} | **Due:** {{dueDate}}
+
+**Desired Outcome:** {{outcome}}
+
+**Value:** {{businessValue}}
+
+**Latest Status:** *{{latestStatus}}*
+
+**Metrics:** {{metrics}}
+
+**Latest update ({{latestLogDate}}):** {{latestLogNote}}
+
+**Stakeholders:** {{stakeholders}} · **Last activity:** {{lastActivity}} · **Tasks:** {{openTaskCount}} open, {{inProgressTaskCount}} in progress
 
 {{tasksHeader}}
 | {{taskTitle}} | {{taskDueDate}} | {{taskStatus}} |
 
+***Comments** :*
+
 ---
-
-## Summary
-
-**Portfolio at a Glance**
-- Total Projects: {{totalProjects}}
-- 🔴 Red: {{redCount}} | 🟡 Amber: {{amberCount}} | 🟢 Green: {{greenCount}}
-- Overdue Tasks: {{overdueTaskCount}}
-- Stale (14d+): {{staleCount}}
-- No Due Date: {{noDueDateCount}}
-
-**By Area**
-- {{area}}: {{projectCount}} projects — 🔴 {{areaRed}} 🟡 {{areaAmber}} 🟢 {{areaGreen}}
-
-**Red Projects with Overdue Tasks**
-- {{workItem}} — {{overdueTaskCount}} overdue task(s)

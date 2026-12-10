@@ -1,4 +1,4 @@
-import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric } from '@/types'
+import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric, RagStatus } from '@/types'
 import { isOverdue, fmtDate, localToday } from '@/lib/utils'
 import { metricLine, summarizeMetrics } from '@/lib/metrics'
 import { weekStart } from '@/lib/weeklyUpdate'
@@ -15,6 +15,26 @@ export interface TemplateRenderOpts {
   allMetrics?: ProjectMetric[]
 }
 
+export const RAG_ORDER: RagStatus[] = ['Red', 'Amber', 'Green']
+
+/** What an export leaves out: RAG values and project statuses (null = no status). */
+export interface ReportFilter {
+  excludedRag: Set<RagStatus>
+  excludedStatus: Set<number | null>
+}
+
+export function applyReportFilter(projects: Project[], f: ReportFilter): Project[] {
+  return projects.filter(p => !f.excludedRag.has(p.ragStatus) && !f.excludedStatus.has(p.statusId))
+}
+
+/** The report's "Generated" date, always MM/DD/YYYY. */
+export function reportDate(d: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()}`
+}
+
+const projectsLabel = (n: number) => `${n} project${n === 1 ? '' : 's'}`
+
 /** Replace {{token}} placeholders. Strips {{INSTRUCTIONS:...}} blocks. Leaves unknown tokens as-is. */
 function tok(text: string, tokens: Record<string, string | number>): string {
   return text.replace(/\{\{([^}]+)\}\}/g, (match, key: string) => {
@@ -30,8 +50,12 @@ export function renderTemplate(
   projects: Project[],
   opts: TemplateRenderOpts,
 ): string {
-  const today = new Date().toLocaleDateString()
-  const { priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics = [] } = opts
+  const today = reportDate()
+  const { priorities, productAreas, projectStatuses, allMetrics = [] } = opts
+  // Only the exported projects' tasks and entries count, in the summary too
+  const ids = new Set(projects.map(p => p.id))
+  const allTasks = opts.allTasks.filter(t => t.projectId !== null && ids.has(t.projectId))
+  const allWorkLog = opts.allWorkLog.filter(e => ids.has(e.projectId))
   const thisWeek = weekStart(localToday())
 
   // ── Build lookup maps ─────────────────────────────────────────────────────
@@ -55,6 +79,8 @@ export function renderTemplate(
   let preamble = ''
   let areaBlockRaw = ''
   let summaryBlockRaw = ''
+  // The summary goes where the template puts it: before or after the areas
+  let summaryFirst = false
 
   for (const section of l2Sections) {
     const heading = section.match(/^## (.+)/)?.[1]?.trim() ?? ''
@@ -62,6 +88,7 @@ export function renderTemplate(
       areaBlockRaw = section
     } else if (heading === 'Summary') {
       summaryBlockRaw = section
+      summaryFirst = !areaBlockRaw
     } else {
       preamble += (preamble ? '\n' : '') + section
     }
@@ -88,13 +115,14 @@ export function renderTemplate(
   if (noAreaGroup.ps.length > 0) areaGroups.push(noAreaGroup)
 
   // ── Render preamble ───────────────────────────────────────────────────────
-  let out = tok(preamble, { date: today }).trimEnd() + '\n'
+  let out = tok(preamble, { date: today, totalProjects: projects.length, projectsLabel: projectsLabel(projects.length) }).trimEnd() + '\n'
+  let areasOut = ''
 
   // ── Render each area ──────────────────────────────────────────────────────
   for (const group of areaGroups) {
     if (group.ps.length === 0) continue
 
-    out += '\n' + tok(areaHeaderTemplate, { Area: group.label, area: group.label }).trimEnd() + '\n'
+    areasOut += '\n' + tok(areaHeaderTemplate, { Area: group.label, area: group.label }).trimEnd() + '\n\n'
 
     for (const p of group.ps) {
       const latestLog = latestLogMap.get(p.id)
@@ -127,9 +155,13 @@ export function renderTemplate(
         '# of In Progress Tasks': inProgressTasks.length,
         '# days since last touched': staleness !== undefined ? `${staleness}d` : 'no log',
         daysSinceLastLog: staleness !== undefined ? staleness : 'no log',
+        lastActivity: staleness === undefined ? 'nothing logged'
+          : staleness === 0 ? 'today'
+          : staleness === 1 ? 'yesterday'
+          : `${staleness} days ago`,
         stakeholders: p.stakeholders.map(s => s.name).join(', ') || '—',
         tasksHeader: (openTasks.length + inProgressTasks.length) > 0
-          ? '| Task | Due | Status |\n|---|---|---|'
+          ? '**Next steps**\n\n| Task | Due | Status |\n|---|---|---|'
           : '',
       }
 
@@ -150,9 +182,11 @@ export function renderTemplate(
           projectOut += tok(projectLines[i], projectTokens) + '\n'
         }
       }
-      out += projectOut
+      areasOut += projectOut.trimEnd() + '\n\n'
     }
   }
+
+  let summaryOut = ''
 
   // ── Render summary ────────────────────────────────────────────────────────
   if (summaryBlockRaw) {
@@ -169,6 +203,7 @@ export function renderTemplate(
       .map(g => tok(areaLineTemplate, {
         area: g.label,
         projectCount: g.ps.length,
+        projectsLabel: projectsLabel(g.ps.length),
         areaRed:   g.ps.filter(p => p.ragStatus === 'Red').length,
         areaAmber: g.ps.filter(p => p.ragStatus === 'Amber').length,
         areaGreen: g.ps.filter(p => p.ragStatus === 'Green').length,
@@ -190,7 +225,7 @@ export function renderTemplate(
         ).length,
       }))
 
-    let summaryOut = summaryBlockRaw
+    summaryOut = summaryBlockRaw
     if (areaLineTemplate)
       summaryOut = summaryOut.replace(areaLineTemplate, areaLines.join('\n') || '(none)')
     if (redOverdueLineTemplate)
@@ -205,9 +240,11 @@ export function renderTemplate(
       staleCount,
       noDueDateCount,
     })
-
-    out += '\n' + summaryOut
   }
+
+  out += summaryFirst
+    ? (summaryOut ? '\n' + summaryOut.trimEnd() + '\n' : '') + areasOut
+    : areasOut + (summaryOut ? '\n' + summaryOut : '')
 
   out = out.replace(/\n{3,}/g, '\n\n')
   return out.trim()

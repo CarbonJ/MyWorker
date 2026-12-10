@@ -1,12 +1,12 @@
 import { useState, useMemo } from 'react'
-import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric } from '@/types'
+import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric, RagStatus } from '@/types'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Separator } from '@/components/ui/separator'
-import { renderTemplate } from '@/lib/reportTemplate'
+import { renderTemplate, applyReportFilter, RAG_ORDER } from '@/lib/reportTemplate'
 import { localToday } from '@/lib/utils'
 import { escapeCsv } from '@/lib/csv'
 import { metricLine, summarizeMetrics } from '@/lib/metrics'
@@ -67,6 +67,18 @@ function downloadCsv(content: string, filename: string) {
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
+function FilterChip({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onToggle}
+      className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${on
+        ? 'bg-foreground text-background border-foreground'
+        : 'bg-background text-muted-foreground line-through hover:text-foreground'}`}
+    >
+      {label}
+    </button>
+  )
+}
+
 function ChecklistSection({
   title,
   items,
@@ -125,7 +137,7 @@ function ChecklistSection({
         <Button
           size="sm"
           variant="outline"
-          disabled={selected.size === 0}
+          disabled={!items.some(i => selected.has(i.id))}
           onClick={onExport}
         >
           {exportLabel}
@@ -134,7 +146,7 @@ function ChecklistSection({
           <Button
             size="sm"
             variant="ghost"
-            disabled={selected.size === 0}
+            disabled={!items.some(i => selected.has(i.id))}
             onClick={onCopy}
           >
             Copy
@@ -195,12 +207,27 @@ function buildCsv(
 }
 
 export function ReportingExportModal({
-  open, onClose, projects, productAreas, priorities, projectStatuses, allTasks, allWorkLog, allMetrics,
+  open, onClose, projects: allProjects, productAreas, priorities, projectStatuses, allTasks, allWorkLog, allMetrics,
   exportFormat, onExportFormatChange,
 }: Props) {
   const [selectedProjects, setSelectedProjects] = useState<Set<string>>(new Set())
   const [selectedAreas, setSelectedAreas] = useState<Set<string>>(new Set())
   const [clipboardCopied, setClipboardCopied] = useState(false)
+  const [excludedRag, setExcludedRag] = useState<Set<RagStatus>>(new Set())
+  const [excludedStatus, setExcludedStatus] = useState<Set<number | null>>(new Set())
+
+  // RAG and status narrow every export below, by project, by area or all
+  const projects = useMemo(
+    () => applyReportFilter(allProjects, { excludedRag, excludedStatus }),
+    [allProjects, excludedRag, excludedStatus],
+  )
+  const statusChips = useMemo(() => {
+    const chips: { id: number | null; label: string }[] = projectStatuses
+      .filter(s => allProjects.some(p => p.statusId === s.id))
+      .map(s => ({ id: s.id, label: s.label }))
+    if (allProjects.some(p => p.statusId === null)) chips.push({ id: null, label: 'No status' })
+    return chips
+  }, [allProjects, projectStatuses])
 
   const renderOpts = { priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics }
   const tmpl = template(exportFormat)
@@ -210,6 +237,8 @@ export function ReportingExportModal({
     () => projects.map(p => ({ id: String(p.id), label: p.workItem })),
     [projects],
   )
+  // Selected projects that the RAG / status filter currently hides aren't exported
+  const shownSelected = projectItems.filter(i => selectedProjects.has(i.id)).length
   const areaItems = useMemo(
     () => productAreas.map(a => ({ id: String(a.id), label: a.label })),
     [productAreas],
@@ -217,7 +246,7 @@ export function ReportingExportModal({
 
   // ── Build functions ────────────────────────────────────────────────────────
 
-  const toggle = (set: Set<string>, id: string): Set<string> => {
+  const toggle = <T,>(set: Set<T>, id: T): Set<T> => {
     const next = new Set(set)
     if (next.has(id)) next.delete(id)
     else next.add(id)
@@ -256,11 +285,33 @@ export function ReportingExportModal({
         <DialogHeader>
           <DialogTitle>Export Report</DialogTitle>
           <DialogDescription>
-            Choose which projects or areas to include in the Markdown export.
+            Narrow by RAG and status, then export by project, by area or everything.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
+          <div className="space-y-2 rounded-md border p-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground w-12">RAG</span>
+              {RAG_ORDER.map(r => (
+                <FilterChip key={r} label={r} on={!excludedRag.has(r)}
+                  onToggle={() => setExcludedRag(toggle(excludedRag, r))} />
+              ))}
+            </div>
+            {statusChips.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground w-12">Status</span>
+                {statusChips.map(c => (
+                  <FilterChip key={c.id ?? 'none'} label={c.label} on={!excludedStatus.has(c.id)}
+                    onToggle={() => setExcludedStatus(toggle(excludedStatus, c.id))} />
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {projects.length} of {allProjects.length} projects included. Applies to every export below.
+            </p>
+          </div>
+
           {/* Format toggle */}
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Format:</span>
@@ -285,7 +336,7 @@ export function ReportingExportModal({
             onSelectAll={() => setSelectedProjects(new Set(projectItems.map(i => i.id)))}
             onDeselectAll={() => setSelectedProjects(new Set())}
             onExport={exportByProject}
-            exportLabel={`Export ${selectedProjects.size} project${selectedProjects.size !== 1 ? 's' : ''}…`}
+            exportLabel={`Export ${shownSelected} project${shownSelected !== 1 ? 's' : ''}…`}
             onCopy={copyByProject}
           />
 

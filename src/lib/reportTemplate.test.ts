@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { renderTemplate } from './reportTemplate'
+import { renderTemplate, applyReportFilter, reportDate } from './reportTemplate'
+import briefTemplate from '@/templates/report-brief.md?raw'
+import detailedTemplate from '@/templates/report-detailed.md?raw'
 import { toLocalDateString } from './utils'
 import type { Project, Task, WorkLogEntry, DropdownOption } from '@/types'
 
@@ -78,7 +80,7 @@ describe('renderTemplate', () => {
     ])
     expect(out).toContain('🔴 Red / Priority: High')
     expect(out).not.toContain('INSTRUCTIONS')
-    expect(out).toContain(new Date().toLocaleDateString())
+    expect(out).toContain(reportDate())
   })
 
   it('expands the task line once per active task and shows the latest log note', () => {
@@ -117,5 +119,94 @@ describe('renderTemplate', () => {
       [makeProject({ id: 1, workItem: 'A' })],
       { priorities, productAreas: areas, projectStatuses: [], allTasks: [], allWorkLog: [] })
     expect(out).toContain('{{noSuchToken}}')
+  })
+
+  it('counts only the exported projects\' tasks in the summary', () => {
+    const yesterday = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return toLocalDateString(d) })()
+    const out = render(
+      [makeProject({ id: 1, workItem: 'Shown', ragStatus: 'Red', productAreaId: 10 })],
+      [makeTask({ id: 1, title: 'Late elsewhere', projectId: 2, status: 'open', dueDate: yesterday })],
+    )
+    expect(out).toContain('(none)')
+    expect(out).not.toContain('overdue tasks\n')
+  })
+
+  it('puts the summary first when the template does', () => {
+    const out = renderTemplate('# R\n\n## Summary\nTotal {{totalProjects}}\n\n## {{Area}}\n### {{workItem}}\n',
+      [makeProject({ id: 1, workItem: 'A', productAreaId: 10 })],
+      { priorities, productAreas: areas, projectStatuses: [], allTasks: [], allWorkLog: [] })
+    expect(out.indexOf('Total 1')).toBeGreaterThan(-1)
+    expect(out.indexOf('Total 1')).toBeLessThan(out.indexOf('### A'))
+  })
+})
+
+describe('reportDate', () => {
+  it('is always MM/DD/YYYY', () => {
+    expect(reportDate(new Date(2027, 0, 5))).toBe('01/05/2027')
+    expect(reportDate(new Date(2026, 11, 31))).toBe('12/31/2026')
+  })
+})
+
+describe('applyReportFilter', () => {
+  const ps = [
+    makeProject({ id: 1, workItem: 'R1', ragStatus: 'Red', statusId: 30 }),
+    makeProject({ id: 2, workItem: 'A1', ragStatus: 'Amber', statusId: 31 }),
+    makeProject({ id: 3, workItem: 'G0', ragStatus: 'Green', statusId: null }),
+  ]
+  const names = (f: Parameters<typeof applyReportFilter>[1]) => applyReportFilter(ps, f).map(p => p.workItem)
+
+  it('keeps everything with nothing excluded', () => {
+    expect(names({ excludedRag: new Set(), excludedStatus: new Set() })).toEqual(['R1', 'A1', 'G0'])
+  })
+  it('combines RAG and status (including no status)', () => {
+    expect(names({ excludedRag: new Set(['Green']), excludedStatus: new Set() })).toEqual(['R1', 'A1'])
+    expect(names({ excludedRag: new Set(), excludedStatus: new Set([null]) })).toEqual(['R1', 'A1'])
+    expect(names({ excludedRag: new Set(['Red']), excludedStatus: new Set([31]) })).toEqual(['G0'])
+  })
+})
+
+describe('report templates', () => {
+  const opts = { priorities, productAreas: areas, projectStatuses: [], allTasks: [], allWorkLog: [] }
+
+  it('brief: one block per project in the agreed layout', () => {
+    const out = renderTemplate(briefTemplate, [
+      makeProject({ id: 1, workItem: 'Vendor Risk', productAreaId: 10, outcome: 'Fewer surprises', businessValue: 'Saves audit time', latestStatus: 'On track' }),
+      makeProject({ id: 2, workItem: 'Policy Refresh', productAreaId: 10, latestStatus: '' }),
+    ], opts)
+    expect(out).toBe([
+      '# Status Report: Brief',
+      `_Generated ${reportDate()}_`,
+      '',
+      '## Ops',
+      '',
+      '### Vendor Risk',
+      '',
+      '**Desired Outcome:** Fewer surprises  | **Value**: Saves audit time',
+      '',
+      '**Status** : *On track*',
+      '',
+      '***Comments** :*',
+      '',
+      '### Policy Refresh',
+      '',
+      '**Desired Outcome:** Outcome  | **Value**: Value',
+      '',
+      '**Status** : *—*',
+      '',
+      '***Comments** :*',
+    ].join('\n'))
+  })
+
+  it('detailed: summary first, then outcome, value, status and RAG per project', () => {
+    const out = renderTemplate(detailedTemplate, [
+      makeProject({ id: 1, workItem: 'Vendor Risk', ragStatus: 'Amber', productAreaId: 10, latestStatus: 'Slipping' }),
+    ], opts)
+    expect(out.indexOf('## Summary')).toBeLessThan(out.indexOf('## Ops'))
+    expect(out).toContain('### 🟡 Vendor Risk')
+    expect(out).toContain('**RAG:** Amber')
+    expect(out).toContain('**Desired Outcome:** Outcome')
+    expect(out).toContain('**Latest Status:** *Slipping*')
+    expect(out).toContain('**Last activity:** nothing logged')
+    expect(out).not.toMatch(/\{\{/)
   })
 })
