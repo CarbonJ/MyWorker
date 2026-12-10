@@ -46,6 +46,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm}'],
         // The app is one bundle and must be precached to work offline; it passed the 2 MiB default
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // Serves the manifest with the display name from Settings, so an
+        // installed app is renamed too (public/app-name-sw.js)
+        importScripts: ['app-name-sw.js'],
       },
       manifest: {
         name: 'MyWorker',

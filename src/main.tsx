@@ -4,9 +4,13 @@ import './index.css'
 import App from './App.tsx'
 import { ConfirmHost } from '@/components/ConfirmHost'
 import { startMarkdownMirror } from '@/db/markdownMirror'
+import { syncInstalledAppName } from '@/lib/appName'
 
 // The daily markdown copy follows the first folder save each day
 startMarkdownMirror()
+
+// An installed app's name follows the display name setting
+syncInstalledAppName()
 
 // Apply persisted markdown display settings on startup (before first render)
 ;(function applyMarkdownSettings() {
