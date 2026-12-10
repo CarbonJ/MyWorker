@@ -23,6 +23,7 @@ import Typography from '@tiptap/extension-typography'
 import markdownItMark from 'markdown-it-mark'
 import { toast } from 'sonner'
 import { AssetImage } from '@/tiptap/assetImage'
+import { MarkdownSerializerFix } from '@/tiptap/markdownSerializerFix'
 import { assetsSupported, saveAssetImage, buildAssetSrc, DEFAULT_ASSET_WIDTH } from '@/db/assets'
 import { findHashtags, tagKey } from '@/lib/tags'
 import { entityRoute } from '@/lib/wikiRoutes'
@@ -340,6 +341,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
         codeBlock: { HTMLAttributes: { spellcheck: 'false' } },
       }),
       Markdown.configure({ html: false, tightLists: true }),
+      MarkdownSerializerFix,
       Placeholder.configure({ placeholder: placeholder ?? '' }),
       Link.configure({ openOnClick: false, autolink: false }),
       TipTapTable.configure({ resizable: false }),

@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { X, Moon, Sun, PanelRight } from 'lucide-react'
 
 import { loadGuiSettings, buttonStyle } from '@/lib/guiSettings'
+import { getAppName } from '@/lib/appName'
 import { AppRoutes } from '@/components/AppRoutes'
 import { PinnedPane } from '@/components/PinnedPane'
 import { SPLIT_MIN_PCT, SPLIT_MAX_PCT } from '@/lib/constants'
@@ -76,7 +77,7 @@ function NavBar({ isDark, onToggleDark }: { isDark: boolean; onToggleDark: () =>
 
   return (
     <nav className="border-b bg-background px-6 py-3 flex items-center gap-2">
-      <img src="/myworker.png" alt="MyWorker" className="w-7 h-7 rounded-md mr-4" />
+      <img src="/myworker.png" alt={getAppName()} title={getAppName()} className="w-7 h-7 rounded-md mr-4" />
       {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === '/'} className={linkClass} style={navStyle}>
           <span className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" />{label}</span>

@@ -27,7 +27,8 @@ import { ProjectModal } from '@/components/ProjectModal'
 import { CalendarIcon, RotateCcw, RefreshCw } from 'lucide-react'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { WaitingChip } from '@/components/WaitingChip'
-import { isFollowUpBetween, isFollowUpDue } from '@/lib/waiting'
+import { isFollowUpBetween } from '@/lib/waiting'
+import { matchesDueMode, parseDueMode, type DueMode } from '@/lib/dueFilter'
 
 interface PageData {
   projects: Project[]
@@ -88,9 +89,9 @@ export default function Prime() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { query } = useSearch()
 
-  // Due filter from URL (?filter=due)
-  const dueFilter = searchParams.get('filter') === 'due'
-  const toggleDueFilter = () => dueFilter ? setSearchParams({}) : setSearchParams({ filter: 'due' })
+  // Due filter from URL (?filter=due = due or overdue, ?filter=overdue = overdue only)
+  const dueFilter = parseDueMode(searchParams.get('filter'))
+  const toggleDueFilter = (mode: DueMode) => dueFilter === mode ? setSearchParams({}) : setSearchParams({ filter: mode })
   const areaParam = searchParams.get('area')
 
   // ── Project filter state (multi-select, empty = All) ──────────────────────
@@ -262,10 +263,7 @@ export default function Prime() {
     for (const t of allTasks) {
       if (t.projectId === null || t.status === 'done') continue
       // Due filter: hide tasks with no active due date, started start date or due follow-up (unless show-all enabled)
-      if (dueFilter && !dueFilterShowAll &&
-          (!t.dueDate || t.dueDate > today) &&
-          (!t.startDate || t.startDate > today) &&
-          !isFollowUpDue(t, today)) continue
+      if (dueFilter && !dueFilterShowAll && !matchesDueMode(t, dueFilter, today)) continue
       // Upcoming filter: include tasks where dueDate, startDate OR follow-up falls within the window
       if (upcomingMode && upcomingCutoff) {
         const dueFits = !!t.dueDate && t.dueDate >= today && t.dueDate <= upcomingCutoff
@@ -299,26 +297,26 @@ export default function Prime() {
     return ids
   }, [allTasks, activeProjectIds])
 
-  /** Projects with at least one due/overdue open task, an open task whose start date has arrived, or a due follow-up */
+  /** Projects with at least one open task in the active Due/Overdue filter */
   const projectsWithDueTasks = useMemo(() => {
     const today = localToday()
     const ids = new Set<number>()
+    if (!dueFilter) return ids
     for (const t of allTasks) {
-      if (t.projectId === null || t.status === 'done') continue
-      if (!activeProjectIds.has(t.projectId)) continue
-      if ((t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today) || isFollowUpDue(t, today))
-        ids.add(t.projectId)
+      if (t.projectId === null || !activeProjectIds.has(t.projectId)) continue
+      if (matchesDueMode(t, dueFilter, today)) ids.add(t.projectId)
     }
     return ids
-  }, [allTasks, activeProjectIds])
+  }, [allTasks, activeProjectIds, dueFilter])
 
-  const dueTaskCount = useMemo(() => {
+  /** Counts shown on the Due/Overdue and Overdue buttons */
+  const dueTaskCounts = useMemo(() => {
     const today = localToday()
-    return allTasks.filter(t =>
-      t.status !== 'done' &&
-      (t.projectId === null || activeProjectIds.has(t.projectId)) &&
-      ((t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today) || isFollowUpDue(t, today))
-    ).length
+    const live = allTasks.filter(t => t.projectId === null || activeProjectIds.has(t.projectId))
+    return {
+      due: live.filter(t => matchesDueMode(t, 'due', today)).length,
+      overdue: live.filter(t => matchesDueMode(t, 'overdue', today)).length,
+    }
   }, [allTasks, activeProjectIds])
 
   // Auto-expand projects with due/overdue tasks when the due filter is active
@@ -372,9 +370,7 @@ export default function Prime() {
         t.notes.toLowerCase().includes(q)
       )
     } else if (dueFilter) {
-      list = list.filter(t => t.status !== 'done' && (
-        (t.dueDate && t.dueDate <= today) || (t.startDate && t.startDate <= today) || isFollowUpDue(t, today)
-      ))
+      list = list.filter(t => matchesDueMode(t, dueFilter, today))
     } else if (upcomingMode) {
       const upcomingCutoff = getUpcomingCutoff(upcomingMode, upcomingBusinessDays)
       list = list.filter(t => {
@@ -665,20 +661,31 @@ export default function Prime() {
         <Button onClick={() => setProjectModalOpen(true)} className="h-8 px-3 text-sm" style={btnStyle}>+ Project</Button>
         <Button onClick={() => { setEditingTask(null); setTaskModalOpen(true) }} className="h-8 px-3 text-sm" style={btnStyle}>+ Task</Button>
 
-        {/* Due/Overdue toggle button */}
-        <button
-          onClick={toggleDueFilter}
-          className={`h-8 px-3 text-sm rounded-md border font-medium transition-colors whitespace-nowrap hover:opacity-90 ${
-            dueFilter
-              ? pillClassActive('amber')
-              : dueTaskCount > 0
-                ? pillClass('amber')
-                : 'bg-muted border-border text-muted-foreground/50 hover:bg-accent hover:opacity-100'
-          }`}
-          title={dueFilter ? 'Clear due/overdue filter' : 'Show due and overdue tasks'}
-        >
-          ⚠ Due/Overdue{dueTaskCount > 0 ? ` (${dueTaskCount})` : ''}
-        </button>
+        {/* Due/Overdue filter — off, due and overdue, or overdue only */}
+        <div className="flex shrink-0" role="group" aria-label="Due filter">
+          {([
+            { mode: 'due', label: '⚠ Due/Overdue', color: 'amber', count: dueTaskCounts.due,
+              title: 'Show due and overdue tasks', rounded: 'rounded-l-md' },
+            { mode: 'overdue', label: 'Overdue', color: 'red', count: dueTaskCounts.overdue,
+              title: 'Show only overdue tasks', rounded: 'rounded-r-md -ml-px' },
+          ] as const).map(b => (
+            <button
+              key={b.mode}
+              onClick={() => toggleDueFilter(b.mode)}
+              aria-pressed={dueFilter === b.mode}
+              className={`h-8 px-3 text-sm border font-medium transition-colors whitespace-nowrap hover:opacity-90 ${b.rounded} ${
+                dueFilter === b.mode
+                  ? `${pillClassActive(b.color)} relative z-10`
+                  : b.count > 0
+                    ? pillClass(b.color)
+                    : 'bg-muted border-border text-muted-foreground/50 hover:bg-accent hover:opacity-100'
+              }`}
+              title={dueFilter === b.mode ? 'Clear the filter' : b.title}
+            >
+              {b.label}{b.count > 0 ? ` (${b.count})` : ''}
+            </button>
+          ))}
+        </div>
 
         {/* RAG filter */}
         <MultiSelectFilter

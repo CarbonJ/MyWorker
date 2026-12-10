@@ -26,6 +26,7 @@ import { importLegacyJournal } from '@/db/journal'
 import { purgeExpiredTrash } from '@/db/trash'
 import { withTimeout, StepTimeoutError, DEFAULT_TIMEOUT_MS } from '@/lib/withTimeout'
 import { askConfirm } from '@/lib/confirm'
+import { getAppName } from '@/lib/appName'
 
 type DbStatus = 'loading' | 'needs-folder' | 'needs-permission' | 'folder-conflict' | 'ready' | 'error' | 'unsupported'
 
@@ -341,9 +342,9 @@ function FolderPickerScreen({ onPick }: { onPick: () => void }) {
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="max-w-md w-full p-8 text-center space-y-6">
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold">Welcome to MyWorker</h1>
+          <h1 className="text-2xl font-bold">Welcome to {getAppName()}</h1>
           <p className="text-muted-foreground">
-            MyWorker stores your data in a folder you choose — ideally your OneDrive folder,
+            {getAppName()} stores your data in a folder you choose — ideally your OneDrive folder,
             so it stays backed up and synced across devices.
           </p>
         </div>
@@ -497,7 +498,7 @@ function ErrorScreen({ error, canPickFolder, onRetry, onPickFolder, onResetSaved
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="max-w-lg w-full p-8 space-y-5">
         <div className="space-y-2 text-center">
-          <h1 className="text-xl font-semibold text-destructive">MyWorker couldn't start</h1>
+          <h1 className="text-xl font-semibold text-destructive">{getAppName()} couldn't start</h1>
           {error && (
             <>
               <p className="text-sm">Stopped at: <span className="font-medium">{error.step}</span></p>

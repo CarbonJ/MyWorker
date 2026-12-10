@@ -22,6 +22,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { ColorPicker } from '@/components/settings/ColorPicker'
 import { OptionList } from '@/components/settings/OptionList'
 import { askConfirm } from '@/lib/confirm'
+import { DEFAULT_APP_NAME, getAppName, setAppName } from '@/lib/appName'
 
 // ── Settings Page ─────────────────────────────────────────────────────────────
 
@@ -115,6 +116,7 @@ export default function Settings() {
   }
 
   // GUI color settings
+  const [appName, setAppNameDraft] = useState(() => getAppName() === DEFAULT_APP_NAME ? '' : getAppName())
   const [guiButtonColor,   setGuiButtonColor]   = useState(() => localStorage.getItem('myworker:gui-button-color')         ?? '')
   const [guiButtonOpacity, setGuiButtonOpacity] = useState(() => Number(localStorage.getItem('myworker:gui-button-opacity') ?? '20'))
 
@@ -405,6 +407,26 @@ export default function Settings() {
             <section className={section}>
               <h2 className={sectionTitle}>GUI</h2>
               <div className="space-y-5">
+
+                {/* Display name */}
+                <div className="space-y-2">
+                  <h3 className="font-medium text-sm">Display Name</h3>
+                  <div className="border rounded-md p-3 space-y-1.5">
+                    <Input
+                      value={appName}
+                      onChange={e => setAppNameDraft(e.target.value)}
+                      onBlur={() => setAppName(appName)}
+                      onKeyDown={e => { if (e.key === 'Enter') setAppName(appName) }}
+                      placeholder={DEFAULT_APP_NAME}
+                      maxLength={40}
+                      className="h-8 text-sm"
+                      aria-label="Display name"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Shown in the browser tab and nav bar, e.g. "Work Notebook" for screen shares. Leave empty for {DEFAULT_APP_NAME}.
+                    </p>
+                  </div>
+                </div>
 
                 {/* Button Color */}
                 <div className="space-y-2">
