@@ -16,6 +16,8 @@ import { getOptionUsageCount } from './dropdownOptions'
 import { moveToTrash } from './trash'
 import { findWikiEntity, findWikiLinks, replaceWikiLink, unlinkWikiLink, wikiLinkKey } from '@/lib/wikiLinks'
 import type { DropdownType } from '@/types'
+import { listAssetFilenames, parseAssetRefs } from './assets'
+import { codeRanges } from '@/lib/markdownEscapes'
 
 /** wikiLinkKey of every [[link]] target written anywhere. */
 async function linkedKeys(): Promise<Set<string>> {
@@ -91,6 +93,19 @@ function skipCurrentJournal(ids: Set<number>) {
   return (type: string, id: number) => type === 'journal' && ids.has(id)
 }
 
+/** A record found by a check, for listing and opening it. */
+function refTo(type: TagRef['sourceType'], row: Record<string, unknown>): TagRef {
+  return {
+    sourceType: type,
+    id: row.id as number,
+    title: (row.title as string) || 'Untitled',
+    projectId: (row.project_id as number | null) ?? null,
+    inField: false,
+    snippet: null,
+    date: (row.date as string) ?? '',
+  }
+}
+
 /** [[links]] in any text that point at nothing. Most-used first. */
 export async function findBrokenLinks(): Promise<BrokenLink[]> {
   const entities = await loadAllEntities()
@@ -110,15 +125,7 @@ export async function findBrokenLinks(): Promise<BrokenLink[]> {
           entry.spellings.set(spelling, (entry.spellings.get(spelling) ?? 0) + 1)
           if (!seen.has(key)) {
             seen.add(key)
-            entry.refs.push({
-              sourceType: src.type,
-              id: row.id as number,
-              title: (row.title as string) || 'Untitled',
-              projectId: (row.project_id as number | null) ?? null,
-              inField: false,
-              snippet: null,
-              date: (row.date as string) ?? '',
-            })
+            entry.refs.push(refTo(src.type, row))
           }
           byKey.set(key, entry)
         }
@@ -209,6 +216,46 @@ export async function closeTasksOfArchivedProjects(ids: number[]): Promise<void>
     throw err
   }
   await persistToUserFolder()
+}
+
+// ── Missing images ───────────────────────────────────────────────────────────
+
+/** Images shown by a markdown text; `asset://` written inside code is just text. */
+function shownImages(md: string): string[] {
+  let text = md
+  for (const [start, end] of codeRanges(md)) text = text.slice(0, start) + ' '.repeat(end - start) + text.slice(end)
+  return parseAssetRefs(text)
+}
+
+export interface MissingImage {
+  filename: string
+  /** Records showing it, newest first */
+  refs: TagRef[]
+}
+
+/**
+ * Pasted images (asset://…) whose file is in none of the image folders, e.g.
+ * after a sync problem or a file deleted outside the app. Report only: the
+ * file may still be in OneDrive's recycle bin or version history. Null when
+ * there is no storage folder to check.
+ */
+export async function findMissingImages(): Promise<MissingImage[] | null> {
+  const files = await listAssetFilenames()
+  if (!files) return null
+  const byName = new Map<string, TagRef[]>()
+  for (const src of SOURCES) {
+    const where = src.textColumns.map(c => `${c} LIKE '%asset://%'`).join(' OR ')
+    for (const row of await query(`SELECT * FROM (${src.select}) WHERE ${where}`)) {
+      const names = new Set(src.textColumns.flatMap(col => shownImages((row[col] as string | null) ?? '')))
+      for (const name of names) {
+        if (files.has(name)) continue
+        byName.set(name, [...(byName.get(name) ?? []), refTo(src.type, row)])
+      }
+    }
+  }
+  return [...byName.entries()]
+    .map(([filename, refs]) => ({ filename, refs: refs.sort((a, b) => b.date.localeCompare(a.date)) }))
+    .sort((a, b) => a.filename.localeCompare(b.filename))
 }
 
 // ── Empty notes ──────────────────────────────────────────────────────────────

@@ -122,6 +122,30 @@ export async function readAssetBlob(filename: string): Promise<Blob | null> {
   return null
 }
 
+/**
+ * Names of every image file the app can read: the current assets folder and
+ * the folders the setting pointed at before. Null when there is no storage
+ * folder to look in (no folder chosen, or this browser can't use one).
+ */
+export async function listAssetFilenames(): Promise<Set<string> | null> {
+  let root: FileSystemDirectoryHandle | null = null
+  try { root = getDb().dirHandle } catch { return null }
+  if (!root) return null
+  const names = new Set<string>()
+  for (const folder of [getAssetsFolderName(), ...previousAssetsFolders()]) {
+    let dir: FileSystemDirectoryHandle
+    try {
+      dir = await root.getDirectoryHandle(folder, { create: false })
+    } catch {
+      continue // This folder doesn't exist
+    }
+    for await (const entry of dir.values()) {
+      if (entry.kind === 'file') names.add(entry.name)
+    }
+  }
+  return names
+}
+
 /** Delete an image file from the assets folder (ignores a missing file). */
 export async function deleteAssetImage(filename: string): Promise<void> {
   const dir = await getAssetsDir(false)

@@ -12,10 +12,11 @@ import {
   findBrokenLinks, repointLinks, unlinkLinks, createNoteForLink,
   findOpenTasksInArchivedProjects, closeTasksOfArchivedProjects,
   findEmptyNotes, trashNotes, findDuplicateContacts, findUnusedOptions, findSimilarTags, mergeTags,
-  findSpacedTags, hyphenateSpacedTags,
-  type BrokenLink, type ArchivedOpenTask, type EmptyNote, type DuplicateContacts, type UnusedOption, type SimilarTags,
+  findSpacedTags, hyphenateSpacedTags, findMissingImages,
+  type BrokenLink, type MissingImage, type ArchivedOpenTask, type EmptyNote, type DuplicateContacts, type UnusedOption, type SimilarTags,
 } from '@/db/health'
 import { deleteDropdownOption } from '@/db/dropdownOptions'
+import { getAssetsFolderName } from '@/db/assets'
 import { getAllProjects } from '@/db/projects'
 import { missingFocus } from '@/lib/projectReview'
 import type { Project } from '@/types'
@@ -31,6 +32,8 @@ import { askConfirm } from '@/lib/confirm'
 
 interface Report {
   brokenLinks: BrokenLink[]
+  /** Null when there is no storage folder to check */
+  missingImages: MissingImage[] | null
   archivedTasks: ArchivedOpenTask[]
   emptyNotes: EmptyNote[]
   duplicates: DuplicateContacts[]
@@ -90,13 +93,14 @@ export default function DataHealthPage() {
 
   const load = useCallback(async () => {
     try {
-      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, projects] = await Promise.all([
+      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, projects, missingImages] = await Promise.all([
         findBrokenLinks(), findOpenTasksInArchivedProjects(), findEmptyNotes(), findDuplicateContacts(),
         findUnusedOptions(), findSimilarTags(), findSpacedTags(), listFolderLeftovers().catch(() => []), getAllProjects(),
+        findMissingImages().catch(err => { console.error('[MyWorker] Missing-image check failed', err); return null }),
       ])
       const unfocused = projects.filter(p => missingFocus(p).length > 0)
         .sort((a, b) => a.workItem.localeCompare(b.workItem, undefined, { sensitivity: 'base' }))
-      setReport({ brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, unfocused })
+      setReport({ brokenLinks, missingImages, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, unfocused })
     } catch (err) {
       toast.error(`Data Health check failed: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -129,7 +133,8 @@ export default function DataHealthPage() {
   const plannedCount = report.brokenLinks.filter(isPlannedNote).length
   const brokenLinks = showJournalLinks ? report.brokenLinks : report.brokenLinks.filter(l => !isPlannedNote(l))
 
-  const issues = brokenLinks.length + report.archivedTasks.length + report.emptyNotes.length +
+  const missingImages = report.missingImages ?? []
+  const issues = brokenLinks.length + missingImages.length + report.archivedTasks.length + report.emptyNotes.length +
     report.duplicates.length + report.unusedOptions.length + report.similarTags.length + report.spacedTags.length + report.leftovers.length +
     report.unfocused.length
 
@@ -222,6 +227,35 @@ export default function DataHealthPage() {
           <datalist id="health-entity-names">
             {entities.map(e => <option key={`${e.type}-${e.id}`} value={e.name} />)}
           </datalist>
+        </Section>
+
+        {/* ── Missing images ── */}
+        <Section icon={ImageOff} title="Missing images" count={missingImages.length}
+          hint={`Pasted images that text still shows, but whose file is no longer in ${getAssetsFolderName()} — usually a sync problem or a file deleted outside the app. Look for the file in OneDrive's recycle bin or version history and put it back in that folder. Nothing is changed here.`}
+          footer={report.missingImages === null && (
+            <p className="text-xs text-muted-foreground">Images can only be checked once a storage folder is chosen (Settings → Data).</p>
+          )}>
+          <ul className="divide-y">
+            {missingImages.map(img => (
+              <li key={img.filename} className="py-1.5 space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs truncate">{img.filename}</span>
+                  <span className="text-xs text-muted-foreground shrink-0">in {plural(img.refs.length, 'place')}</span>
+                </div>
+                <ul className="pl-4 flex flex-wrap gap-x-3">
+                  {img.refs.map(ref => {
+                    const Icon = ENTITY_ICONS[ref.sourceType]
+                    return (
+                      <li key={`${ref.sourceType}-${ref.id}`} className="flex items-center gap-1 text-muted-foreground">
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <button type="button" className={rowBtn} onClick={() => navigate(recordRoute(ref))}>{ref.title}</button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
         </Section>
 
         {/* ── Projects missing their focus ── */}

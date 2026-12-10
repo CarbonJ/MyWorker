@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { exportToJson, importFromJson } from '@/db/importExport'
 import { getAssetsFolderName, setAssetsFolderName, DEFAULT_ASSETS_FOLDER, findUnusedAssets, deleteAssetImage, type UnusedAsset } from '@/db/assets'
 import { Input } from '@/components/ui/input'
-import { setUserFolderHandle, query, checkFolderSync, persistToUserFolder, getFolderSaveStatus, FOLDER_SAVE_EVENT, listSnapshots, getStorageFolder, SNAPSHOT_FOLDER, SNAPSHOT_DAYS, SNAPSHOT_MONTHS, isStoragePersisted, requestPersistentStorage } from '@/db'
+import { setUserFolderHandle, query, checkFolderSync, persistToUserFolder, getFolderSaveStatus, FOLDER_SAVE_EVENT, listSnapshots, checkSavedCopies, type SavedCopyCheck, getStorageFolder, SNAPSHOT_FOLDER, SNAPSHOT_DAYS, SNAPSHOT_MONTHS, isStoragePersisted, requestPersistentStorage } from '@/db'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { TRASH_DAYS } from '@/db/trash'
 import { getAllNotebookPages } from '@/db/notebook'
@@ -43,6 +43,7 @@ export default function Settings() {
   const [dataStats, setDataStats] = useState<DataStats | null>(null)
   const [folderSave, setFolderSave] = useState(getFolderSaveStatus)
   const [snapshots, setSnapshots] = useState<string[] | null>(null)
+  const [copyCheck, setCopyCheck] = useState<SavedCopyCheck[] | 'checking' | null>(null)
   const [storagePersisted, setStoragePersisted] = useState<boolean | null>(isStoragePersisted)
   const navigate = useNavigate()
   // ?tab=data opens a tab directly (e.g. from Data Health)
@@ -870,8 +871,40 @@ export default function Settings() {
                 last {SNAPSHOT_DAYS} days is kept, plus the first copy of each month for {SNAPSHOT_MONTHS} months. {snapshots === null ? '' : snapshots.length === 0
                   ? 'No snapshots yet.'
                   : `${snapshots.length} snapshot${snapshots.length === 1 ? '' : 's'}, newest ${new Date(snapshots[0] + 'T12:00:00').toLocaleDateString()}.`}
-                {' '}To roll back to one, use Import below and pick that file.
+                {' '}To roll back to one, use Import below and pick that file.{' '}
+                {snapshots && snapshots.length > 0 && (
+                  <button type="button" disabled={copyCheck === 'checking'}
+                    onClick={async () => {
+                      setCopyCheck('checking')
+                      try {
+                        setCopyCheck(await checkSavedCopies())
+                      } catch (err) {
+                        setCopyCheck(null)
+                        toast.error(`Couldn't check the saved copies: ${err instanceof Error ? err.message : String(err)}`)
+                      }
+                    }}
+                    className="text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50">
+                    {copyCheck === 'checking' ? 'Checking…' : 'Check that they read back'}
+                  </button>
+                )}
               </p>
+              {Array.isArray(copyCheck) && (() => {
+                const bad = copyCheck.filter(c => !c.ok)
+                const dataFile = copyCheck.find(c => c.name === 'myworker-data.json')
+                return bad.length === 0 ? (
+                  <p className="text-green-700 dark:text-green-400">
+                    ✓ All {copyCheck.length} saved copies read back correctly
+                    {dataFile?.ok ? ` (the data file holds ${dataFile.records.toLocaleString()} records)` : ''}.
+                  </p>
+                ) : (
+                  <div className="text-destructive">
+                    <p>{bad.length} of {copyCheck.length} saved copies can't be restored. The others are fine, so nothing is lost; restore OneDrive's earlier version of a damaged file if you want it back.</p>
+                    <ul className="list-disc pl-5">
+                      {bad.map(c => <li key={c.name}><span className="font-mono">{c.name}</span>: {!c.ok && c.problem}</li>)}
+                    </ul>
+                  </div>
+                )
+              })()}
               {'showDirectoryPicker' in window ? (
                 <p>
                   <span className="font-medium text-foreground">Markdown copy:</span> once a day everything is also written

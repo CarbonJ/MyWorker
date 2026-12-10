@@ -31,6 +31,7 @@ import { BACKUP_TABLES, DERIVED_TABLES, EXPORT_FORMAT_VERSION } from './backupSc
 import { assessDrop, countRecords, type DataDrop, type RecordCounts } from '@/lib/dataGuard'
 import { snapshotsToPrune } from '@/lib/snapshotRetention'
 import { withTimeout } from '@/lib/withTimeout'
+import { checkBackupText, type BackupCheck } from '@/lib/backupCheck'
 
 const DB_NAME = 'myworker.db'
 /** IndexedDB database holding the working copy (current engine) */
@@ -124,6 +125,12 @@ let initDbPromise: Promise<DbHandle> | null = null
  * waits for the previous to fully complete before starting.
  */
 let execMutex: Promise<void> = Promise.resolve()
+
+/** Tests only: use an in-memory database opened by the test (see restoreDrill.test.ts). */
+export function setDbForTests(handle: DbHandle | null): void {
+  instance = handle
+  folderSyncState = 'ok'
+}
 
 /** Returns the active database handle, throwing if not yet initialised. */
 export function getDb(): DbHandle {
@@ -699,6 +706,34 @@ export async function listSnapshots(): Promise<string[]> {
   } catch {
     return []
   }
+}
+
+export type SavedCopyCheck = BackupCheck & { name: string }
+
+/**
+ * Reads back the data file and every daily snapshot as a restore would
+ * (checkBackupText), so a damaged copy is found while good ones still exist.
+ * Data file first, then snapshots newest first. Nothing is changed.
+ */
+export async function checkSavedCopies(): Promise<SavedCopyCheck[]> {
+  const dir = instance?.dirHandle
+  if (!dir) return []
+  const check = async (handle: FileSystemFileHandle): Promise<SavedCopyCheck> => {
+    try {
+      const { text } = await readFolderFile(handle)
+      return { name: handle.name, ...checkBackupText(text, __APP_VERSION__) }
+    } catch (err) {
+      return { name: handle.name, ok: false, problem: `couldn't be opened (${err instanceof Error ? err.message : String(err)})` }
+    }
+  }
+  const results: SavedCopyCheck[] = []
+  const dataFile = await getDataFileHandle(dir)
+  if (dataFile) results.push(await check(dataFile))
+  for (const date of await listSnapshots()) {
+    const snapDir = await dir.getDirectoryHandle(SNAPSHOT_FOLDER)
+    results.push(await check(await snapDir.getFileHandle(`myworker-${date}.json`)))
+  }
+  return results
 }
 
 // ── Mass-loss guard ───────────────────────────────────────────────────────────
