@@ -457,6 +457,9 @@ export default function ReportingView() {
   // ── Metrics (single pass) ────────────────────────────────────────────────────
 
   const metrics = useMemo(() => {
+    // Recomputed whenever the projects or filters change; a day boundary passing
+    // with nothing else changing only shifts the day counts until the next reload.
+    // eslint-disable-next-line react-hooks/purity
     const today = Date.now()
 
     // When filterInsights is on, scope all metrics to the filtered project set
@@ -619,7 +622,7 @@ export default function ReportingView() {
     setSavedViews(prev => prev.filter(v => v.name !== name))
   }
 
-  const SortIcon = ({ col }: { col: SortKey }) => {
+  const sortIndicator = (col: SortKey) => {
     const idx = sorts.findIndex(s => s.key === col)
     if (idx === -1) return <span className="ml-1 opacity-30">↕</span>
     const { dir } = sorts[idx]
@@ -1182,28 +1185,28 @@ export default function ReportingView() {
           <thead className="sticky top-0 bg-background border-b z-10">
             <tr>
               <th className={thClass} onClick={() => handleSort('staleness')} title="Days since last activity (work log, status update, task added or completed)">
-                <Clock className="inline w-3.5 h-3.5 mb-0.5" /><SortIcon col="staleness" />
+                <Clock className="inline w-3.5 h-3.5 mb-0.5" />{sortIndicator('staleness')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'staleness')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('ragStatus')}>RAG<SortIcon col="ragStatus" />
+              <th className={thClass} onClick={() => handleSort('ragStatus')}>RAG{sortIndicator('ragStatus')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'ragStatus')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('workItem')}>Work Item<SortIcon col="workItem" />
+              <th className={thClass} onClick={() => handleSort('workItem')}>Work Item{sortIndicator('workItem')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'workItem')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('productArea')}>Product Area<SortIcon col="productArea" />
+              <th className={thClass} onClick={() => handleSort('productArea')}>Product Area{sortIndicator('productArea')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'productArea')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('priority')}>Priority<SortIcon col="priority" />
+              <th className={thClass} onClick={() => handleSort('priority')}>Priority{sortIndicator('priority')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'priority')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('projectStatus')}>Status<SortIcon col="projectStatus" />
+              <th className={thClass} onClick={() => handleSort('projectStatus')}>Status{sortIndicator('projectStatus')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'projectStatus')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('openTasks')}>Tasks<SortIcon col="openTasks" />
+              <th className={thClass} onClick={() => handleSort('openTasks')}>Tasks{sortIndicator('openTasks')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'openTasks')} />
               </th>
-              <th className={thClass} onClick={() => handleSort('latestStatus')}>Latest Status<SortIcon col="latestStatus" />
+              <th className={thClass} onClick={() => handleSort('latestStatus')}>Latest Status{sortIndicator('latestStatus')}
                 <div className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 z-10" onMouseDown={e => startColResize(e, 'latestStatus')} />
               </th>
               <th className={thClass}>Latest Update

@@ -162,7 +162,7 @@ export function TaskPane({
   }
 
   // Sort indicator for column headers
-  const SortInd = ({ field }: { field: TaskSortField }) => {
+  const sortIndicator = (field: TaskSortField) => {
     const idx = sorts.findIndex(s => s.key === field)
     if (idx === -1) return null
     return (
@@ -217,10 +217,10 @@ export function TaskPane({
           <span />
           <span>Title</span>
           <button onClick={() => onToggleSort('priority')} className="hover:text-foreground tabular-nums text-left">
-            Priority<SortInd field="priority" />
+            Priority{sortIndicator('priority')}
           </button>
           <button onClick={() => onToggleSort('dueDate')} className="hover:text-foreground tabular-nums text-right">
-            Due<SortInd field="dueDate" />
+            Due{sortIndicator('dueDate')}
           </button>
         </div>
       </div>

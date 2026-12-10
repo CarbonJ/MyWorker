@@ -19,6 +19,7 @@ Run and read the output; any failure blocks a release.
 
 ```bash
 npx tsc -b
+npx eslint . --quiet    # 0 errors (React Compiler-only rules are warnings; see eslint.config.js)
 npx vitest run          # includes the guards listed below
 npm ls --all >/dev/null # node_modules matches package-lock.json
 npm audit signatures    # registry signatures (needs network)
@@ -70,7 +71,7 @@ Tag rename/merge/delete (`src/db/tags.ts`, `replaceHashtag`), wiki-link rename/r
 
 ### 3a. Release check
 - Every user-visible change has been exercised in the browser (or the user is told it hasn't).
-- Lint shows no new errors in changed files: compare `npx eslint <file>` against `git stash` of the same file.
+- Lint has 0 errors (the build fails otherwise); don't add rules to the warning list in `eslint.config.js` to get a change through.
 - Dates use the local helpers in `src/lib/utils.ts`, never `toISOString().slice(0, 10)`.
 
 ### 3b. Deep

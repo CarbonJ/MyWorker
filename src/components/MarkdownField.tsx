@@ -478,7 +478,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       const textBefore = state.doc.textBetween(
         Math.max(0, $from.pos - 200), $from.pos, '\n', '\0'
       )
-      const match = /\[\[([^\[\]\n]*)$/.exec(textBefore)
+      const match = /\[\[([^[\]\n]*)$/.exec(textBefore)
       if (match) {
         // Suppress suggestion when cursor is inside a completed [[Name]] — look
         // for a closing ]] before any opening [[ in the text after the cursor.
@@ -561,7 +561,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       setWikiSuggest(s => ({ ...s, active: false }))
       return
     }
-    const match = /\[\[([^\[\]\n]*)$/.exec(textBefore)
+    const match = /\[\[([^[\]\n]*)$/.exec(textBefore)
     if (!match) return
     const partial = match[1]
     const pos = $from.pos

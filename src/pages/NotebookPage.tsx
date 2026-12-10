@@ -81,6 +81,8 @@ export default function NotebookPage() {
     loadPages()
     // ?new=1 from CommandPalette "New Note" action
     if (searchParams.get('new') === '1') {
+      // Declared below; effects run after render, when it already exists
+      // eslint-disable-next-line react-hooks/immutability
       handleNewPage()
     } else if (searchParams.get('page') === null) {
       // Default to last viewed page if no page is selected

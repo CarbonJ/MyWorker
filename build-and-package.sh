@@ -39,6 +39,9 @@ run_online_check() {
 run_online_check "Registry signatures" npm audit signatures
 run_online_check "No high/critical advisories in shipped packages" npm audit --omit=dev --audit-level=high
 
+echo "▶ Linting..."
+npx eslint . --quiet
+
 echo "▶ Running tests (includes backup-coverage and vendored-engine checksums)..."
 npm test
 

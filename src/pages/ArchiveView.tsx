@@ -231,7 +231,7 @@ export default function ArchiveView() {
   const priorityOptions = priorities.map(p => ({ value: String(p.id), label: p.label, prefix: <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass(p.color)}`} /> }))
   const statusOptions   = projectStatuses.map(s => ({ value: String(s.id), label: s.label, prefix: s.color ? <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass(s.color)}`} /> : undefined }))
 
-  const SortInd = ({ col }: { col: SortKey }) => {
+  const sortIndicator = (col: SortKey) => {
     const idx = sorts.findIndex(s => s.key === col)
     if (idx === -1) return <span className="ml-1 opacity-30">↕</span>
     const { dir } = sorts[idx]
@@ -389,13 +389,13 @@ export default function ArchiveView() {
         <table className="w-full text-sm border-separate border-spacing-0">
           <thead className="sticky top-0 bg-background z-10">
             <tr>
-              <th className={thBase} onClick={() => handleSort('workItem')}>Work Item<SortInd col="workItem" /></th>
-              <th className={thBase} onClick={() => handleSort('area')}>Area<SortInd col="area" /></th>
-              <th className={thBase} onClick={() => handleSort('priority')}>Priority<SortInd col="priority" /></th>
-              <th className={thBase} onClick={() => handleSort('rag')}>RAG<SortInd col="rag" /></th>
-              <th className={thBase} onClick={() => handleSort('status')}>Status<SortInd col="status" /></th>
-              <th className={thBase} onClick={() => handleSort('statusComment')}>Latest Status<SortInd col="statusComment" /></th>
-              <th className={thBase} onClick={() => handleSort('archived')}>Archived<SortInd col="archived" /></th>
+              <th className={thBase} onClick={() => handleSort('workItem')}>Work Item{sortIndicator('workItem')}</th>
+              <th className={thBase} onClick={() => handleSort('area')}>Area{sortIndicator('area')}</th>
+              <th className={thBase} onClick={() => handleSort('priority')}>Priority{sortIndicator('priority')}</th>
+              <th className={thBase} onClick={() => handleSort('rag')}>RAG{sortIndicator('rag')}</th>
+              <th className={thBase} onClick={() => handleSort('status')}>Status{sortIndicator('status')}</th>
+              <th className={thBase} onClick={() => handleSort('statusComment')}>Latest Status{sortIndicator('statusComment')}</th>
+              <th className={thBase} onClick={() => handleSort('archived')}>Archived{sortIndicator('archived')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
