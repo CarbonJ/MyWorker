@@ -1,9 +1,7 @@
 /**
  * The SQLite engine that holds all data is vendored (src/vendor/wa-sqlite +
- * public/wa-sqlite-async-<version>.wasm, see VERSION.md there; the previous
- * engine in src/vendor/wa-sqlite-legacy is kept to migrate old databases), not
- * installed from npm. Pinning its checksums
- * means any change to it, accidental or malicious, fails the build until
+ * public/wa-sqlite-async-<version>.wasm, see VERSION.md there), not installed
+ * from npm. Pinning its checksums means any change to it, accidental or malicious, fails the build until
  * someone deliberately reviews it and updates the hash here.
  */
 
@@ -21,14 +19,6 @@ const PINNED: Record<string, string> = {
   'src/vendor/wa-sqlite/WebLocksMixin.js': '0ee2f39f43b3a8d70e94c0e5a2bac97f2c55416830183d4810caf28b2cec7375',
   'src/vendor/wa-sqlite/wa-sqlite-async.mjs': 'f87921159c22069e6e4979cbaa2c673c2d1f141961cf85743a7f138e8478ec93',
   'src/vendor/wa-sqlite/examples/IDBBatchAtomicVFS.js': '13d9f2ea1c30621affd27e407b760a7eb15ce465ded12d79c3f8bf190361e5ad',
-  'public/wa-sqlite-legacy-async.wasm': '7dfd3e73c0430063cc75cf47244f544d833b1e63a418060a67054ab26eecd945',
-  'src/vendor/wa-sqlite-legacy/sqlite-api.js': '17dd13f30d40376de49b5682f074ddd317d0e8ada16ab9ca1c72ea3a5a99d139',
-  'src/vendor/wa-sqlite-legacy/sqlite-constants.js': 'b9c7bac079cbf3a9e7da9e3e2adf56743fc1255f418193b287c5381d56ad8019',
-  'src/vendor/wa-sqlite-legacy/VFS.js': '0a59381f231c933abdb9db223ad7d5c27d3757e7030dc44da4853e614f49e3d2',
-  'src/vendor/wa-sqlite-legacy/wa-sqlite-async.mjs': 'a96873e0259304f5fa497bd1e7a735b4958d93205ac8f684f6bf15c1b8b1fee4',
-  'src/vendor/wa-sqlite-legacy/examples/IDBBatchAtomicVFS.js': '7c6f2592afda657c292035b010d68cf41ce824a72abeca015e474c2c952986be',
-  'src/vendor/wa-sqlite-legacy/examples/IDBContext.js': 'aa1bbf13d6c6d549c4cb5c8f3e61fc85b8aeb070999e2bdff960575e170aed0c',
-  'src/vendor/wa-sqlite-legacy/examples/WebLocks.js': '6af6bbf3f72b051462f7b460d49604fad45855ae8364839134e8abb721c99463',
 }
 
 describe('vendored SQLite engine', () => {

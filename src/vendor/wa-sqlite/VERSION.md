@@ -21,6 +21,8 @@ a release at least two weeks old, verify it the same way, copy the same files,
 rename the wasm to the new version, update `ENGINE_WASM` in `src/db/index.ts`,
 the checksums and this file, and run the engine tests.
 
-`src/vendor/wa-sqlite-legacy/` + `public/wa-sqlite-legacy-async.wasm` are the
-previous engine (sqwab FTS5 build of SQLite 3.44.0), kept only to copy an
-existing database into the new engine once (`src/db/engineMigration.ts`).
+If an upgrade ever changes how the database is stored in IndexedDB, the
+existing data has to be copied across once. 3.34.x did this when moving from
+the previous engine (a verified, single-transaction copy into a new IndexedDB
+database): see `src/db/engineMigration.ts` and `src/db/engine.test.ts` at tag
+`v3.34.2`.
