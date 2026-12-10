@@ -71,3 +71,13 @@ describe('unlinkWikiLink', () => {
     expect(unlinkWikiLink('a [[Old Note]] b \\[\\[old note\\]\\] [[Other]]', 'Old Note')).toBe('a Old Note b old note [[Other]]')
   })
 })
+
+describe('wiki links in code', () => {
+  it('are not links, so renames and unlinks leave them alone', () => {
+    const text = 'see [[Alpha]] and `[[Alpha]]`\n```\n[[Alpha]]\n```'
+    expect(findWikiLinks(text)).toHaveLength(1)
+    expect(replaceWikiLink(text, 'Alpha', 'Beta')).toBe('see [[Beta]] and `[[Alpha]]`\n```\n[[Alpha]]\n```')
+    expect(unlinkWikiLink(text, 'Alpha')).toBe('see Alpha and `[[Alpha]]`\n```\n[[Alpha]]\n```')
+    expect(indexOfWikiLink('`[[Alpha]]`', 'Alpha')).toBe(-1)
+  })
+})

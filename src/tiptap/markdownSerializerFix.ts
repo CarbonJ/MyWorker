@@ -16,6 +16,11 @@
  *    placeholders are removed again (updateDOM), so the editor shows plain empty
  *    lines and the read-only views show a blank line.
  *
+ * 3. Over-escaped HTML characters: every < and > was saved as &lt; / &gt;,
+ *    so "5 < 6" and "->" read badly in the raw text and the Markdown copy.
+ *    Only a "<" that could start an HTML tag or comment (<div>, </p>, <!--)
+ *    needs it, since other markdown viewers (Obsidian) render raw HTML.
+ *
  * Priority is below the Markdown extension's (100) so this runs after it has
  * created its serializer; replacing serializer.serialize covers getMarkdown()
  * and copying.
@@ -34,6 +39,7 @@ interface SerializerState {
   renderInline: (node: PMNode) => void
   closeBlock: (node: PMNode) => void
   write: (content?: string) => void
+  text: (text: string, escape?: boolean) => void
   out: string
 }
 
@@ -48,6 +54,11 @@ interface TiptapMarkdownSerializer {
 const PlainState = MarkdownSerializerState as unknown as new (
   nodes: Record<string, NodeSerializer>, marks: unknown, options: { hardBreakNodeName: string },
 ) => SerializerState
+
+/** Escapes only a "<" that could open an HTML tag, comment or declaration. */
+export function escapeHtmlStart(text: string): string {
+  return text.replace(/<(?=[A-Za-z/!?])/g, '&lt;')
+}
 
 /** Whether anything other than empty paragraphs follows this child. */
 function hasContentAfter(parent: PMNode, index: number): boolean {
@@ -109,6 +120,9 @@ export const MarkdownSerializerFix = Extension.create({
         if (!isTrailingBreak(parent, index)) return hardBreak(state, node, parent, index)
         state.write('\\\n')
         if (index === parent.childCount - 1) state.write(BLANK_LINE)
+      }
+      nodes.text = (state, node) => {
+        state.text(escapeHtmlStart(node.text ?? ''))
       }
       const state = new PlainState(nodes, serializer.marks, { hardBreakNodeName: 'hardBreak' })
       state.renderContent(content)

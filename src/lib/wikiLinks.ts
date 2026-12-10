@@ -9,6 +9,8 @@
  * (\[\[Name\]\], A\_B), HTML entities (&lt;) and smart punctuation (– — ’ “).
  */
 
+import { codeRanges, inCode } from '@/lib/markdownEscapes'
+
 /** Comparison key for a link target or entity name. */
 export function wikiLinkKey(name: string): string {
   return name
@@ -45,12 +47,13 @@ export interface WikiLinkMatch {
 // [[Name]] or the escaped \[\[Name\]\] the editor's markdown serializer may write
 const LINK_RE = /(\\?\[\\?\[)([^\n]+?)(\\?\]\\?\])/g
 
-/** Every [[link]] in `text`, in order. */
+/** Every [[link]] in `text`, in order. Text inside code blocks and inline code isn't a link. */
 export function findWikiLinks(text: string): WikiLinkMatch[] {
   if (!text.includes('[')) return []
   const out: WikiLinkMatch[] = []
+  const code = codeRanges(text)
   for (const m of text.matchAll(LINK_RE)) {
-    if (!m[2].trim()) continue
+    if (!m[2].trim() || inCode(code, m.index, m.index + m[0].length)) continue
     out.push({ index: m.index, length: m[0].length, name: m[2], open: m[1], close: m[3] })
   }
   return out

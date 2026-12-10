@@ -60,13 +60,15 @@ const EXACT = [
   '- level1\n  - level2\n    - level3',
   'snake_case_word and file_name_v2.txt',
   'Emoji ✅ and café',
+  '5 < 6 and 7 > 3',
+  'a -> b',
+  'x &lt;div> y',
 ]
 
 /** Any reformatting is allowed, but must be stable and keep every word. */
 const CORPUS = [
   ...EXACT,
   'Price is $5 * 3 = $15',
-  '5 < 6 and 7 > 3',
   '<div>html</div>',
   '(c) (tm) ->',
   '1) paren list',
@@ -96,6 +98,11 @@ describe('markdown round trip', () => {
     const once = save(md)
     expect(save(once)).toBe(once)
     expect(words(once)).toBe(words(md))
+  })
+
+  it('escapes only a < that could start HTML', () => {
+    expect(save('<div>html</div>')).toBe('&lt;div>html&lt;/div>')
+    expect(save('a &lt;!-- b')).toBe('a &lt;!-- b')
   })
 
   it('does not offer formatting that cannot be saved', () => {
