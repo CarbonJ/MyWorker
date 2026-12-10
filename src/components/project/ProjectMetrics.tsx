@@ -20,6 +20,7 @@ import { weekStart } from '@/lib/weeklyUpdate'
 import { ENTITY_ICONS } from '@/lib/icons'
 import { fmtDate, localToday } from '@/lib/utils'
 import type { ProjectMetric } from '@/types'
+import { loadFailed } from '@/lib/loadFailed'
 
 interface FormProps {
   projectId: number
@@ -40,7 +41,7 @@ export function MetricForm({ projectId, workLogId = null, initialNote = '', onSa
   const [known, setKnown] = useState<{ label: string; unit: string }[]>([])
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => { getMetricLabels().then(setKnown).catch(() => {}) }, [])
+  useEffect(() => { getMetricLabels().then(setKnown).catch(loadFailed('metric names')) }, [])
 
   const labels = [...known.map(k => k.label),
     ...METRIC_LABEL_SUGGESTIONS.filter(s => !known.some(k => metricKey(k.label) === metricKey(s)))]

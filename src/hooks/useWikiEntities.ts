@@ -6,6 +6,7 @@ import { getAllNotebookPages } from '@/db/notebook'
 import { LINKS_CHANGED_EVENT } from '@/db/links'
 import { TRASH_CHANGED_EVENT } from '@/db/trash'
 import type { WikiEntity, DropdownOption } from '@/types'
+import { loadFailed } from '@/lib/loadFailed'
 
 export function useWikiEntities(): WikiEntity[] {
   const [entities, setEntities] = useState<WikiEntity[]>([])
@@ -31,7 +32,7 @@ export function useWikiEntities(): WikiEntity[] {
           ...(areas as DropdownOption[]).map(a => ({ type: 'area' as const, id: a.id, name: a.label })),
           ...pages.map(p => ({ type: 'page' as const, id: p.id, name: p.title || 'Untitled' })),
         ])
-      }).catch(() => {})
+      }).catch(loadFailed('link targets'))
     }
     // Title autosaves can fire in quick succession — reload once they settle
     const reload = () => {

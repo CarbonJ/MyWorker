@@ -579,8 +579,11 @@ export default function ReportingView() {
         try {
           const lsViews: SavedView[] = JSON.parse(lsRaw) ?? []
           for (const v of lsViews) await upsertSavedView('reporting', v.name, JSON.stringify(v))
-        } catch {}
-        localStorage.removeItem('myworker:reporting-saved-views')
+          // Only drop the old copy once every view has moved
+          localStorage.removeItem('myworker:reporting-saved-views')
+        } catch (err) {
+          console.error('[MyWorker] Couldn\'t move saved views; will retry next time', err)
+        }
       }
       const rows = await getSavedViewsForPage('reporting')
       setSavedViews(rows.map(r => JSON.parse(r.data) as SavedView))

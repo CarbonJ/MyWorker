@@ -12,17 +12,25 @@ export default defineConfig({
   },
   plugins: [
     // Tighten the CSP for production builds: drop 'unsafe-inline' from
-    // script-src. It must stay in index.html for dev because
-    // @vitejs/plugin-react injects an inline react-refresh preamble; the
-    // built app has no inline scripts (theme bootstrap is /theme-init.js).
+    // script-src and the dev server's websocket from connect-src. Both stay in
+    // index.html for dev (@vitejs/plugin-react injects an inline react-refresh
+    // preamble; hot reload uses the websocket); the built app needs neither
+    // (theme bootstrap is /theme-init.js).
     {
       name: 'csp-tighten-prod',
       apply: 'build' as const,
       transformIndexHtml(html: string) {
-        return html.replace(
-          "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'",
-          "script-src 'self' 'wasm-unsafe-eval'",
-        )
+        // Also drop the dev server's websocket from connect-src. Fails the build
+        // if index.html changes so either rule no longer matches.
+        const rules: [string, string][] = [
+          ["script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'", "script-src 'self' 'wasm-unsafe-eval'"],
+          ["connect-src 'self' ws://localhost:5173", "connect-src 'self'"],
+        ]
+        for (const [from, to] of rules) {
+          if (!html.includes(from)) throw new Error(`csp-tighten-prod: "${from}" not found in index.html`)
+          html = html.replace(from, to)
+        }
+        return html
       },
     },
     react(),

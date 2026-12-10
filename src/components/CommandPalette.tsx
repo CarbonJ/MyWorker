@@ -11,6 +11,7 @@ import { getAllContacts } from '@/db/contacts'
 import { defaultFilter } from 'cmdk'
 import type { Project, NotebookPage, Contact } from '@/types'
 import { ENTITY_ICONS, SCREEN_ICONS, NEW_ICONS } from '@/lib/icons'
+import { loadFailed } from '@/lib/loadFailed'
 
 interface Props {
   open: boolean
@@ -37,9 +38,9 @@ export function CommandPalette({ open, onClose, onNewTask, onNewProject }: Props
 
   useEffect(() => {
     if (!open) return
-    getAllProjects().then(setProjects).catch(() => {})
-    getAllNotebookPages().then(setNotes).catch(() => {})
-    getAllContacts().then(setContacts).catch(() => {})
+    getAllProjects().then(setProjects).catch(loadFailed('projects'))
+    getAllNotebookPages().then(setNotes).catch(loadFailed('notes'))
+    getAllContacts().then(setContacts).catch(loadFailed('contacts'))
   }, [open])
 
   const go = (path: string) => { navigate(path); onClose() }

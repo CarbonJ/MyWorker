@@ -29,6 +29,7 @@ import { MarkdownContent } from '@/components/MarkdownContent'
 import { WaitingChip } from '@/components/WaitingChip'
 import { isFollowUpBetween } from '@/lib/waiting'
 import { matchesDueMode, parseDueMode, type DueMode } from '@/lib/dueFilter'
+import { loadFailed } from '@/lib/loadFailed'
 
 interface PageData {
   projects: Project[]
@@ -155,7 +156,7 @@ export default function Prime() {
       const next = new URLSearchParams(searchParams)
       next.delete('task')
       setSearchParams(next, { replace: true })
-    }).catch(() => {})
+    }).catch(loadFailed('the task'))
   }, [searchParams, setSearchParams])
 
   // Controlled open state for task due-date popovers in the project rows
@@ -218,8 +219,11 @@ export default function Prime() {
         try {
           const lsViews: SavedView[] = JSON.parse(lsRaw) ?? []
           for (const v of lsViews) await upsertSavedView('prime', v.name, JSON.stringify(v))
-        } catch {}
-        localStorage.removeItem('myworker:saved-views')
+          // Only drop the old copy once every view has moved
+          localStorage.removeItem('myworker:saved-views')
+        } catch (err) {
+          console.error('[MyWorker] Couldn\'t move saved views; will retry next time', err)
+        }
       }
       const rows = await getSavedViewsForPage('prime')
       setSavedViews(rows.map(r => JSON.parse(r.data) as SavedView))

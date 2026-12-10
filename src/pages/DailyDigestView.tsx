@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { ReportRangeTabs } from '@/components/ReportRangeTabs'
 import { toLocalDateString } from '@/lib/utils'
 import { combineStartedCompleted, type CombinedLogLine } from '@/lib/taskActivity'
+import { loadFailed } from '@/lib/loadFailed'
 
 function formatDisplayDate(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number)
@@ -79,6 +80,10 @@ export default function DailyDigestView() {
   const [completedTasks, setCompletedTasks] = useState<CompletedAreaTask[]>([])
   const [loading, setLoading] = useState(true)
   const [meetings, setMeetings] = useState('')
+  // The editor only appears once the day's entry has loaded, so nothing typed
+  // into a blank editor can be saved over an entry that failed to load.
+  const [journalState, setJournalState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [journalRetry, setJournalRetry] = useState(0)
   // Unsaved journal text, bound to the day it was typed for so a debounced save
   // can never land on a different day after the date changes.
   const pendingJournal = useRef<{ date: string; body: string } | null>(null)
@@ -115,14 +120,20 @@ export default function DailyDigestView() {
       setEntries(wl)
       setNotebooks(nb)
       setCompletedTasks(ct)
-    }).finally(() => setLoading(false))
+    }).catch(loadFailed("the day's activity")).finally(() => setLoading(false))
     // Save the previous day's pending text first, then load this day's entry
     flushJournal()
     let live = true
     setMeetings('')
-    getJournalEntry(date).then(body => { if (live) setMeetings(body) }).catch(() => {})
+    setJournalState('loading')
+    getJournalEntry(date)
+      .then(body => { if (live) { setMeetings(body); setJournalState('ready') } })
+      .catch(err => {
+        console.error('[MyWorker] Couldn\'t load the journal', err)
+        if (live) setJournalState('error')
+      })
     return () => { live = false }
-  }, [date, flushJournal])
+  }, [date, flushJournal, journalRetry])
 
   const handleMeetingsChange = (v: string) => {
     setMeetings(v)
@@ -151,7 +162,7 @@ export default function DailyDigestView() {
           getWorkLogByDate(date),
           getLinkedNotebookEntriesByDateRange(date, date),
           getCompletedGeneralTasksByDate(date),
-        ]).then(([wl, nb, ct]) => { setEntries(wl); setNotebooks(nb); setCompletedTasks(ct) }).catch(() => {})
+        ]).then(([wl, nb, ct]) => { setEntries(wl); setNotebooks(nb); setCompletedTasks(ct) }).catch(loadFailed("the day's activity"))
       }
     }
     window.addEventListener('myworker:task-saved', handler)
@@ -207,6 +218,14 @@ export default function DailyDigestView() {
         {/* Journal | Home (pinned note) */}
         <div className="mb-6 grid grid-cols-2 gap-4">
           <div className="min-w-0">
+            {journalState === 'error' ? (
+              <div className="rounded-md border border-destructive/40 p-3 text-sm">
+                <p className="mb-2 text-destructive">Couldn't load this day's journal. It hasn't been changed.</p>
+                <Button size="sm" variant="outline" onClick={() => setJournalRetry(n => n + 1)}>Retry</Button>
+              </div>
+            ) : journalState === 'loading' ? (
+              <p className="text-sm text-muted-foreground">Loading journal…</p>
+            ) : (
             <MarkdownField
               id={`digest-meetings-${date}`}
               label="Journal"
@@ -220,6 +239,7 @@ export default function DailyDigestView() {
               wikiEntities={wikiEntities}
               onWikiLinkClick={handleWikiLinkClick}
             />
+            )}
           </div>
           <DigestHomeNote />
         </div>

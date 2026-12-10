@@ -31,6 +31,7 @@ import { WorkLogPane } from '@/components/project/WorkLogPane'
 import { SplitPane } from '@/components/project/SplitPane'
 import { WeeklyUpdateDialog } from '@/components/project/WeeklyUpdateDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { loadFailed } from '@/lib/loadFailed'
 
 const LS_TASK_FILTER_STATUSES = 'myworker:pd-filter-statuses'
 const LS_TASK_FILTER_PRIORITIES = 'myworker:pd-filter-priorities'
@@ -109,11 +110,11 @@ export default function ProjectDetail() {
       setProductAreas(areas)
       setProjectStatuses(statuses)
       // Fetch notebook backlinks after project is known (needs workItem for fallback scan)
-      getBacklinks('project', projectId, p.workItem).then(setNotebookRefs).catch(() => {})
+      getBacklinks('project', projectId, p.workItem).then(setNotebookRefs).catch(loadFailed('linked notes'))
       // [[links]] to this project from anywhere else — not its own log, tasks or description
       getMentions(p.workItem)
         .then(refs => setMentions(refs.filter(r => r.projectId !== projectId)))
-        .catch(() => {})
+        .catch(loadFailed('mentions'))
       // Default task filter to 'done' for archived projects on first load
       if (!initialFilterSet.current) {
         initialFilterSet.current = true
@@ -137,7 +138,7 @@ export default function ProjectDetail() {
       const next = new URLSearchParams(searchParams)
       next.delete('task')
       setSearchParams(next, { replace: true })
-    }).catch(() => {})
+    }).catch(loadFailed('the task'))
   }, [searchParams, setSearchParams])
 
   // Reload when a task is saved via the global modal (Cmd+Shift+T / Command Palette)

@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import type { NotebookPage } from '@/types'
+import { loadFailed } from '@/lib/loadFailed'
 
 // Pre-v3.20 builds kept the choice in this browser only; it's moved into the database once.
 const LEGACY_STORAGE_KEY = 'myworker:digest-home-page'
@@ -36,7 +37,7 @@ export function DigestHomeNote() {
     let live = true
     loadHomePage()
       .then(p => { if (live) setPage(p) })
-      .catch(() => {})
+      .catch(loadFailed('the Home note'))
       .finally(() => { if (live) setLoaded(true) })
     return () => { live = false }
   }, [])
@@ -45,7 +46,7 @@ export function DigestHomeNote() {
     setPickerOpen(open)
     if (!open) return
     setSearch('')
-    getAllNotebookPages().then(setAllPages).catch(() => {})
+    getAllNotebookPages().then(setAllPages).catch(loadFailed('notes'))
   }
 
   const choose = async (p: NotebookPage) => {

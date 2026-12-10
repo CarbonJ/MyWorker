@@ -12,14 +12,14 @@ dist
 dist-ssr
 *.local
 
-# Claude Code local config
-.claude/
+# Claude Code local config (project skills are shared)
+.claude/*
+!.claude/skills/
 
 # Local working documents (never shipped)
 REFACTOR.md
 REFACTOR_PREVIEW.txt
 TODO.md
-CLAUDE.md
 DEPLOY.md
 test-data.json
 default-data.json

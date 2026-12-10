@@ -114,8 +114,11 @@ export default function ArchiveView() {
         try {
           const lsViews: SavedView[] = JSON.parse(lsRaw) ?? []
           for (const v of lsViews) await upsertSavedView('archive', v.name, JSON.stringify(v))
-        } catch {}
-        localStorage.removeItem(`${LS}-saved-views`)
+          // Only drop the old copy once every view has moved
+          localStorage.removeItem(`${LS}-saved-views`)
+        } catch (err) {
+          console.error('[MyWorker] Couldn\'t move saved views; will retry next time', err)
+        }
       }
       const rows = await getSavedViewsForPage('archive')
       setSavedViews(rows.map(r => JSON.parse(r.data) as SavedView))
