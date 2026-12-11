@@ -147,7 +147,6 @@ function PresetForm({ preset, data, onClose, onSaved }: Omit<Props, 'open'>) {
                 </div>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Desired Outcome straight before Value share one line.</p>
           </div>
 
           <div className="space-y-2">

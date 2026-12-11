@@ -33,7 +33,7 @@ export const REPORT_FIELDS: { key: ReportField; label: string }[] = [
   { key: 'comments', label: 'Comments' },
 ]
 
-/** The brief one-liner: Desired Outcome | Value, the latest status, comments. */
+/** The brief layout: Desired Outcome, Value, the latest status, comments. */
 export const DEFAULT_FIELDS: ReportField[] = ['outcome', 'value', 'status', 'comments']
 
 /** What a report leaves out (null = no area / status / priority set). New values are included. */
@@ -117,16 +117,9 @@ const paragraph = (s: string) => s.trim().split(/\r?\n/).map(l => l.trimEnd()).j
 function projectLines(p: Project, fields: ReportField[], comment: string, data: ReportData, date: string): string[] {
   const label = (opts: DropdownOption[], id: number | null) => opts.find(o => o.id === id)?.label ?? '—'
   const out: string[] = []
-  for (let i = 0; i < fields.length; i++) {
-    const f = fields[i]
+  for (const f of fields) {
     switch (f) {
-      case 'outcome':
-        // Outcome straight before Value share a line, as in the agreed brief layout
-        if (fields[i + 1] === 'value') {
-          out.push(`**Desired Outcome:** ${oneLine(p.outcome) || '—'}  | **Value**: ${oneLine(p.businessValue) || '—'}`)
-          i++
-        } else out.push(`**Desired Outcome:** ${oneLine(p.outcome) || '—'}`)
-        break
+      case 'outcome': out.push(`**Desired Outcome:** ${oneLine(p.outcome) || '—'}`); break
       case 'value': out.push(`**Value:** ${oneLine(p.businessValue) || '—'}`); break
       case 'status': {
         const s = oneLine(p.latestStatus)
