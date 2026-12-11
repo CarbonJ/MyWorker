@@ -24,4 +24,9 @@ describe('problem log', () => {
     clearIssues()
     expect(getIssues()).toEqual([])
   })
+
+  it('skips the dev server\'s hot-reload messages', () => {
+    recordIssue('error', ['[vite] Failed to reload /src/index.css.'])
+    expect(getIssues()).toEqual([])
+  })
 })

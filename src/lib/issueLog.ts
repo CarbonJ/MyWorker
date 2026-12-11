@@ -49,7 +49,8 @@ export function describe(arg: unknown): string {
 /** Adds an entry; a repeat of the last one only bumps its count. */
 export function recordIssue(level: Issue['level'], args: unknown[], now = new Date()): void {
   const message = args.map(describe).join(' ').slice(0, MAX_MESSAGE)
-  if (!message.trim()) return
+  // The dev server's hot-reload messages are about code being edited, never the app
+  if (!message.trim() || message.startsWith('[vite]')) return
   try {
     const list = getIssues()
     const last = list[list.length - 1]
