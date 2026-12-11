@@ -9,7 +9,8 @@
  */
 
 import type { DropdownOption, Project, ProjectMetric, RagStatus, Task, WorkLogEntry } from '@/types'
-import { fmtDate, utcTimestampToLocalDate } from '@/lib/utils'
+import { utcTimestampToLocalDate } from '@/lib/utils'
+import { formatYmd, loadReportDateFormat, type DateFormat } from '@/lib/dateFormat'
 import { metricLine, summarizeMetrics } from '@/lib/metrics'
 import { weekStart, WEEKLY_QUESTIONS, WEEKLY_UPDATE_HEADING } from '@/lib/weeklyUpdate'
 import { applyReportFilter, reportDate } from '@/lib/reportTemplate'
@@ -114,7 +115,8 @@ const italic = (s: string) => (/[*_]/.test(s) ? s : `*${s}*`)
 const paragraph = (s: string) => s.trim().split(/\r?\n/).map(l => l.trimEnd()).join('  \n')
 
 /** The lines one project contributes, as Markdown paragraphs. */
-function projectLines(p: Project, fields: ReportField[], comment: string, data: ReportData, date: string): string[] {
+function projectLines(p: Project, fields: ReportField[], comment: string, data: ReportData, date: string, dateFormat: DateFormat): string[] {
+  const fmtDate = (iso: string) => formatYmd(iso, dateFormat)
   const label = (opts: DropdownOption[], id: number | null) => opts.find(o => o.id === id)?.label ?? '—'
   const out: string[] = []
   for (const f of fields) {
@@ -179,12 +181,13 @@ export function buildReportMarkdown({ title, date, fields, filters, comments, da
   const [y, m, d] = date.split('-').map(Number)
   const parts = [`# ${oneLine(title) || 'Status Report'}`, `_Generated ${reportDate(new Date(y, m - 1, d))}_`]
   const groups = groupByArea(reportProjects(data.projects, filters), data)
+  const dateFormat = loadReportDateFormat()
   if (groups.length === 0) parts.push('_No projects match this report\'s filters._')
   for (const g of groups) {
     parts.push(`## ${g.label}`)
     for (const p of g.projects) {
       parts.push(`### ${oneLine(p.workItem)}`)
-      parts.push(...projectLines(p, fields, comments[String(p.id)] ?? '', data, date))
+      parts.push(...projectLines(p, fields, comments[String(p.id)] ?? '', data, date, dateFormat))
     }
   }
   return parts.join('\n\n') + '\n'

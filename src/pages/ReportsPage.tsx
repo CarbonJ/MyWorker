@@ -78,6 +78,9 @@ export default function ReportsPage() {
     if (!loaded) return
     try {
       const date = localToday()
+      // Running again the same day carries on with that day's draft
+      const draft = loaded.reports.find(r => r.presetId === preset.id && r.reportDate === date && !r.finalizedAt)
+      if (draft) { select(draft.id); return }
       const projects = reportProjects(loaded.data.projects, parseFilters(preset.filters))
       const id = await createDraftReport(preset, date, initialComments(projects, loaded.data.workLog, date))
       await reload()
@@ -87,6 +90,19 @@ export default function ReportsPage() {
       toast.error('Couldn\'t start the report')
     }
   }
+
+  // ?run=<preset id> (from the command palette) runs that preset once
+  const runParam = Number(params.get('run')) || null
+  const ranFor = useRef<number | null>(null)
+  useEffect(() => {
+    if (!loaded || !runParam || ranFor.current === runParam) return
+    ranFor.current = runParam
+    const preset = loaded.presets.find(p => p.id === runParam)
+    if (preset) void run(preset)
+    else { toast.error('That report preset no longer exists'); select(null) }
+  // run reads loaded, which this effect waits for
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, runParam])
 
   if (!loaded) return null
   const { data, presets, reports } = loaded

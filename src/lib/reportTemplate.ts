@@ -1,5 +1,6 @@
 import type { Project, DropdownOption, WorkLogEntry, Task, ProjectMetric, RagStatus } from '@/types'
-import { isOverdue, fmtDate, localToday } from '@/lib/utils'
+import { isOverdue, fmtDate, localToday, toLocalDateString } from '@/lib/utils'
+import { formatYmd, loadReportDateFormat } from '@/lib/dateFormat'
 import { metricLine, summarizeMetrics } from '@/lib/metrics'
 import { weekStart } from '@/lib/weeklyUpdate'
 
@@ -29,10 +30,9 @@ export function applyReportFilter(projects: Project[], f: ReportFilter): Project
     && !f.excludedPriority.has(p.priorityId))
 }
 
-/** The report's "Generated" date, always MM/DD/YYYY. */
+/** The report's "Generated" date, in the reports date format (default MM/DD/YYYY). */
 export function reportDate(d: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()}`
+  return formatYmd(toLocalDateString(d), loadReportDateFormat())
 }
 
 const projectsLabel = (n: number) => `${n} project${n === 1 ? '' : 's'}`

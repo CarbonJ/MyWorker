@@ -5,7 +5,7 @@
  */
 
 import type { Report, ReportPreset } from '@/types'
-import { insert, query, run, type SQLiteCompatibleType } from './index'
+import { exec, getDb, insert, persistToUserFolder, query, run, type SQLiteCompatibleType } from './index'
 import { moveToTrash } from './trash'
 
 type Row = Record<string, SQLiteCompatibleType>
@@ -46,6 +46,22 @@ export async function createReportPreset(name: string, fields: string, filters: 
 
 export async function updateReportPreset(id: number, name: string, fields: string, filters: string): Promise<void> {
   await run(`UPDATE report_presets SET name = ?, fields = ?, filters = ? WHERE id = ?`, [name, fields, filters, id])
+}
+
+/** Saves the presets' order (Settings → Reports): the order Reports and the command palette list them in. */
+export async function reorderReportPresets(orderedIds: number[]): Promise<void> {
+  const { sqlite, db } = getDb()
+  await exec(sqlite, db, 'BEGIN')
+  try {
+    for (let i = 0; i < orderedIds.length; i++) {
+      await exec(sqlite, db, `UPDATE report_presets SET sort_order = ? WHERE id = ?`, [i, orderedIds[i]])
+    }
+    await exec(sqlite, db, 'COMMIT')
+  } catch (err) {
+    await exec(sqlite, db, 'ROLLBACK')
+    throw err
+  }
+  await persistToUserFolder()
 }
 
 export async function deleteReportPreset(id: number): Promise<void> {

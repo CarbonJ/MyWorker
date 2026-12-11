@@ -12,7 +12,7 @@ import * as SQLite from '@/vendor/wa-sqlite/sqlite-api.js'
 import { setDbForTests, type DbHandle } from './index'
 import { runMigrations } from './migrations'
 import {
-  createDraftReport, createReportPreset, deleteReport, finalizeReport, getReport, getReportPresets, getReports, updateDraftReport,
+  createDraftReport, createReportPreset, deleteReport, finalizeReport, getReport, getReportPresets, getReports, reorderReportPresets, updateDraftReport,
 } from './reports'
 import { getTrashItems, restoreFromTrash } from './trash'
 import { searchAll } from './search'
@@ -61,5 +61,15 @@ describe('reports', () => {
     expect(item).toMatchObject({ itemType: 'report', itemId: id, title: 'Weekly (2026-12-10)' })
     await restoreFromTrash(item.id)
     expect((await getReports()).map(r => r.id)).toEqual([id])
+  })
+
+  it('presets keep the order set in Settings', async () => {
+    await database()
+    await createReportPreset('A', '[]', '{}')
+    await createReportPreset('B', '[]', '{}')
+    await createReportPreset('C', '[]', '{}')
+    const ids = (await getReportPresets()).map(p => p.id)
+    await reorderReportPresets([ids[2], ids[0], ids[1]])
+    expect((await getReportPresets()).map(p => p.name)).toEqual(['C', 'A', 'B'])
   })
 })

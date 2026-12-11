@@ -7,6 +7,7 @@
 import {
   FolderKanban, CheckSquare, ScrollText, BookOpen, CalendarDays, UserRound, Hash, Layers,
   CalendarRange, HeartPulse, Gauge, BarChart2, FileText, Archive, Trash2, Settings, Search, FolderPlus, ListPlus, NotebookPen,
+  SlidersHorizontal, ListOrdered, CalendarClock, Type, HardDrive, LifeBuoy, Play,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -47,3 +48,17 @@ export const NEW_ICONS = {
   task: ListPlus,
   note: NotebookPen,
 } satisfies Record<string, LucideIcon>
+
+/** Settings sections (the list on the left of Settings). */
+export const SETTINGS_ICONS = {
+  general: SlidersHorizontal,
+  lists: ListOrdered,
+  planning: CalendarClock,
+  editor: Type,
+  reports: FileText,
+  storage: HardDrive,
+  help: LifeBuoy,
+} satisfies Record<string, LucideIcon>
+
+/** Running something (a report preset). */
+export const RUN_ICON = Play

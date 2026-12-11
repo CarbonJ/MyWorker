@@ -1,17 +1,18 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { formatYmd, loadAppDateFormat } from "./dateFormat"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
 /**
- * Format an ISO date string (YYYY-MM-DD) for compact display as MM/DD/YY.
- * Sorting should always use the original ISO string, not this formatted value.
+ * Format an ISO date string (YYYY-MM-DD) for display in the format chosen in
+ * Settings (default MM/DD/YY). Sorting should always use the original ISO
+ * string, not this formatted value.
  */
 export function fmtDate(iso: string): string {
-  const [y, m, d] = iso.split('-')
-  return `${m}/${d}/${y.slice(2)}`
+  return formatYmd(iso, loadAppDateFormat())
 }
 
 /**

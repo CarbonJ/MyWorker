@@ -454,7 +454,7 @@ export default function DataHealthPage() {
           <ImageOff className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-sm font-semibold">Unused images</h2>
           <span className="text-xs text-muted-foreground">Pasted images no note uses any more.</span>
-          <Button variant="outline" size="sm" className="ml-auto h-7 text-xs" onClick={() => navigate('/settings?tab=data')}>
+          <Button variant="outline" size="sm" className="ml-auto h-7 text-xs" onClick={() => navigate('/settings?section=storage')}>
             Open in Settings → Data
           </Button>
         </section>

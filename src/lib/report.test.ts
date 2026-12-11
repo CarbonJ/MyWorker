@@ -95,10 +95,10 @@ describe('buildReportMarkdown', () => {
       '**RAG:** Amber', '',
       '**Priority:** High', '',
       '**Project status:** Active', '',
-      '**Due:** 01/15/27', '',
+      '**Due:** 01/15/2027', '',
       '**Value:** Saves money', '',
-      '**Latest update (12/08/26):** Met legal about the DPA', '',
-      '**Next steps:**\n- Doing\n- Later (due 12/20/26)', '',
+      '**Latest update (12/08/2026):** Met legal about the DPA', '',
+      '**Next steps:**\n- Doing\n- Later (due 12/20/2026)', '',
     ].join('\n'))
   })
 

@@ -5,6 +5,11 @@ import App from './App.tsx'
 import { ConfirmHost } from '@/components/ConfirmHost'
 import { startMarkdownMirror } from '@/db/markdownMirror'
 import { syncInstalledAppName } from '@/lib/appName'
+import { installIssueLog } from '@/lib/issueLog'
+import { toast } from 'sonner'
+
+// Keep errors and warnings for Settings → Help & About (first, so startup problems are caught)
+installIssueLog(toast)
 
 // The daily markdown copy follows the first folder save each day
 startMarkdownMirror()

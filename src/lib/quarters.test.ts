@@ -28,4 +28,10 @@ describe('quarterOf', () => {
     const keys = ['2025-10-05', '2026-02-01', '2026-11-01'].map(d => quarterOf(d, 'performance').key)
     expect([...keys].sort().reverse()).toEqual(['2027-Q1', '2026-Q2', '2026-Q1'])
   })
+
+  it('follows another start month', () => {
+    expect(quarterOf('2026-07-01', 'performance', 7)).toMatchObject({ key: '2027-Q1', label: 'PY2027 Q1' })
+    expect(quarterOf('2026-06-30', 'performance', 7).key).toBe('2026-Q4')
+    expect(quarterOf('2026-05-10', 'performance', 1)).toMatchObject({ key: '2026-Q2', label: 'PY2026 Q2' })
+  })
 })

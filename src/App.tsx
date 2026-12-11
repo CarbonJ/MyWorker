@@ -19,6 +19,7 @@ import { AppRoutes } from '@/components/AppRoutes'
 import { PinnedPane } from '@/components/PinnedPane'
 import { SPLIT_MIN_PCT, SPLIT_MAX_PCT } from '@/lib/constants'
 import { CommandPalette } from '@/components/CommandPalette'
+import { followSystemTheme, setThemeMode, THEME_EVENT } from '@/lib/theme'
 
 
 const NAV_ITEMS = [
@@ -173,12 +174,14 @@ function AppInner() {
   const [quickProjectOpen, setQuickProjectOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'))
-  const toggleDark = () => {
-    const next = !isDark
-    document.documentElement.classList.toggle('dark', next)
-    localStorage.setItem('myworker:theme', next ? 'dark' : 'light')
-    setIsDark(next)
-  }
+  const toggleDark = () => setThemeMode(isDark ? 'light' : 'dark')
+  // Settings → General and the system setting change the theme too
+  useEffect(() => {
+    const sync = () => setIsDark(document.documentElement.classList.contains('dark'))
+    window.addEventListener(THEME_EVENT, sync)
+    const unfollow = followSystemTheme()
+    return () => { window.removeEventListener(THEME_EVENT, sync); unfollow() }
+  }, [])
 
   // If initDb ran corruption recovery, tell the user what happened.
   // Persistent toast (no auto-dismiss) so it can't be missed.

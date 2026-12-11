@@ -17,8 +17,13 @@ test.beforeEach(async ({ page }) => {
 
 async function startFresh(page: Page) {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Choose storage folder' }).click()
-  await expect(page.locator('nav')).toBeVisible()
+  // Now and then the first click lands while the welcome screen is still starting
+  // up and does nothing; click again until the app opens.
+  const choose = page.getByRole('button', { name: 'Choose storage folder' })
+  await expect(async () => {
+    if (await choose.isVisible()) await choose.click()
+    await expect(page.locator('nav')).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 15_000 })
 }
 
 /** A file in the storage folder, parsed as JSON (null if it isn't there). */
@@ -79,7 +84,7 @@ test('the display name reaches the tab title and the installed-app manifest', as
   await expect(page.locator('nav')).toBeVisible()
 
   await page.goto('/settings')
-  await page.getByRole('tab', { name: 'Customization' }).click()
+  await page.getByRole('button', { name: 'General' }).click()
   const name = page.getByLabel('Display name')
   await name.fill('Work Notebook')
   await name.press('Enter')
@@ -129,8 +134,8 @@ test('a backup imports in the browser; Data Health and the snapshot check report
   await expect(section).toContainText('gone.png')
   await expect(section).toContainText('Imported project')
 
-  // Settings → Data reads back the data file and today's snapshot
-  await page.goto('/settings?tab=data')
+  // Settings → Storage & Backups reads back the data file and today's snapshot
+  await page.goto('/settings?section=storage')
   await page.getByRole('button', { name: 'Check that they read back' }).click()
   await expect(page.getByText(/All \d+ saved copies read back correctly/)).toBeVisible()
 })
@@ -224,6 +229,7 @@ test('a weekly report runs from a preset, takes comments, is kept as sent and co
 
   // Copy for email: formatted HTML with no Markdown marks, plus plain text
   await page.getByRole('button', { name: 'Copy for email' }).click()
+  await expect(page.getByText('Copied — paste it into your email')).toBeVisible()
   const clip = await page.evaluate(async () => {
     const [item] = await navigator.clipboard.read()
     return {
@@ -240,4 +246,52 @@ test('a weekly report runs from a preset, takes comments, is kept as sent and co
   // Search finds the finished report
   await page.goto('/search?q=budget')
   await expect(page.getByText('Weekly to management (')).toBeVisible()
+
+  // Run from the command palette's link: a new draft, and running again the same day reopens it
+  await page.goto(`/reports?run=${saved.preset_id}`)
+  await expect(page.getByRole('button', { name: 'Finish & save' })).toBeVisible()
+  await page.goto(`/reports?run=${saved.preset_id}`)
+  await expect(page.getByRole('button', { name: 'Finish & save' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /· Draft$/ })).toHaveCount(1)
+})
+
+test('settings: sections, theme, date format, Dashboard rules and the problem log', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await startFresh(page)
+
+  await page.goto('/settings')
+  const sections = page.getByRole('navigation', { name: 'Settings sections' })
+  for (const s of ['General', 'Lists', 'Planning', 'Editor', 'Reports', 'Storage & Backups', 'Help & About']) {
+    await expect(sections.getByRole('button', { name: s })).toBeVisible()
+  }
+
+  // Theme: Dark and back to Light, shared with the nav bar
+  await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Light' }).click()
+  await expect(page.locator('html')).not.toHaveClass(/dark/)
+
+  // Date format applies to the app's dates
+  await page.getByRole('radiogroup', { name: 'Date format' }).getByRole('radio', { name: 'YYYY-MM-DD' }).click()
+  expect(await page.evaluate(() => localStorage.getItem('myworker:date-format'))).toBe('YYYY-MM-DD')
+
+  // Planning: the Dashboard's review cycle
+  await sections.getByRole('button', { name: 'Planning' }).click()
+  await page.getByRole('radiogroup', { name: 'Review cycle' }).getByRole('radio', { name: 'Monthly' }).click()
+  expect(await page.evaluate(() => localStorage.getItem('myworker:review-cycle-days'))).toBe('30')
+
+  // An old ?tab= link lands on the matching section
+  await page.goto('/settings?tab=data')
+  await expect(page.getByRole('heading', { name: 'Storage & Backups' })).toBeVisible()
+
+  // A problem is kept and copied with the diagnostics
+  await page.evaluate(() => console.error('[MyWorker] Test problem for the log'))
+  await page.goto('/settings?section=help')
+  await expect(page.getByText('[MyWorker] Test problem for the log')).toBeVisible()
+  await page.getByRole('button', { name: 'Copy diagnostics' }).click()
+  const text = await page.evaluate(() => navigator.clipboard.readText())
+  expect(text).toContain('Version: ')
+  expect(text).toContain('Test problem for the log')
+  // Never part of the data file's preferences
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('myworker:') && k.includes('issue')))).toEqual([])
 })
