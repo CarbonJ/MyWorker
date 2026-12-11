@@ -61,6 +61,7 @@ interface GroupState {
   notebook: boolean
   contact: boolean
   journal: boolean
+  report: boolean
 }
 
 export default function SearchPage() {
@@ -78,7 +79,7 @@ export default function SearchPage() {
   })
   const [results, setResults] = useState<EnrichedSearchResult[]>([])
   const [loading, setLoading] = useState(false)
-  const [collapsed, setCollapsed] = useState<GroupState>({ projects: false, task: false, work_log: false, notebook: false, contact: false, journal: false })
+  const [collapsed, setCollapsed] = useState<GroupState>({ projects: false, task: false, work_log: false, notebook: false, contact: false, journal: false, report: false })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -127,13 +128,14 @@ export default function SearchPage() {
   const notebooks = results.filter(r => r.sourceType === 'notebook')
   const contacts  = results.filter(r => r.sourceType === 'contact')
   const journal   = results.filter(r => r.sourceType === 'journal')
+  const reports   = results.filter(r => r.sourceType === 'report')
 
   const toggleGroup = (key: keyof GroupState) =>
     setCollapsed(s => ({ ...s, [key]: !s[key] }))
 
   /** A result group whose rows are just a title + snippet (contacts, journal). */
   const simpleGroup = (
-    key: 'contact' | 'journal',
+    key: 'contact' | 'journal' | 'report',
     label: string,
     Icon: typeof ENTITY_ICONS.note,
     items: EnrichedSearchResult[],
@@ -220,6 +222,7 @@ export default function SearchPage() {
           {scopeBtn('Notebook', 'notebook', notebooks.length)}
           {scopeBtn('Contacts', 'contact', contacts.length)}
           {scopeBtn('Journal', 'journal', journal.length)}
+          {scopeBtn('Reports', 'report', reports.length)}
           {(scope === 'all' || scope === 'task') && (
             <MultiSelectFilter
               options={[
@@ -423,6 +426,9 @@ export default function SearchPage() {
             {simpleGroup('journal', 'Journal', ENTITY_ICONS.journal, journal,
               r => r.title ? new Date(r.title + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Journal',
               r => navigate(`/digest?date=${r.title}`))}
+
+            {simpleGroup('report', 'Reports', ENTITY_ICONS.report, reports,
+              r => r.title, r => navigate(`/reports?id=${r.sourceId}`))}
           </div>
         )}
       </div>

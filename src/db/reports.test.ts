@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+/**
+ * Reports on the real SQLite engine: a finished report no longer changes,
+ * deleting one goes through the Trash and can be undone, and search finds it.
+ */
+
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'fs'
+import path from 'path'
+import Factory from '@/vendor/wa-sqlite/wa-sqlite-async.mjs'
+import * as SQLite from '@/vendor/wa-sqlite/sqlite-api.js'
+import { setDbForTests, type DbHandle } from './index'
+import { runMigrations } from './migrations'
+import {
+  createDraftReport, createReportPreset, deleteReport, finalizeReport, getReport, getReportPresets, getReports, updateDraftReport,
+} from './reports'
+import { getTrashItems, restoreFromTrash } from './trash'
+import { searchAll } from './search'
+
+const wasmBinary = readFileSync(path.resolve(__dirname, '../../public/wa-sqlite-async-2.0.10.wasm'))
+
+async function database() {
+  const sqlite = SQLite.Factory(await Factory({ wasmBinary }))
+  const db = await sqlite.open_v2(':memory:')
+  const handle = { sqlite, db, vfs: null, dirHandle: null } as unknown as DbHandle
+  await runMigrations(handle)
+  setDbForTests(handle)
+}
+
+describe('reports', () => {
+  it('a draft takes edits; once finished it is kept as sent', async () => {
+    await database()
+    await createReportPreset('Weekly to management', '["status","comments"]', '{"excludedRag":["Green"]}')
+    const [preset] = await getReportPresets()
+    const id = await createDraftReport(preset, '2026-12-10', { 1: 'From the weekly update' })
+
+    await updateDraftReport(id, { title: 'Week 50', comments: { 1: 'Edited' } })
+    let r = (await getReport(id))!
+    expect(r).toMatchObject({ title: 'Week 50', reportDate: '2026-12-10', presetId: preset.id, finalizedAt: null, fields: '["status","comments"]' })
+    expect(JSON.parse(r.comments)).toEqual({ 1: 'Edited' })
+
+    await finalizeReport(id, '# Week 50\n\nVendor quarterly sign-off')
+    await updateDraftReport(id, { title: 'Changed later', comments: {} })
+    await finalizeReport(id, 'a different body')
+    r = (await getReport(id))!
+    expect(r.title).toBe('Week 50')
+    expect(r.body).toBe('# Week 50\n\nVendor quarterly sign-off')
+    expect(r.finalizedAt).not.toBeNull()
+
+    expect((await searchAll('quarterly')).map(s => [s.sourceType, s.sourceId])).toEqual([['report', id]])
+  })
+
+  it('deleting a report moves it to the Trash, and it restores', async () => {
+    await database()
+    await createReportPreset('Weekly', '[]', '{}')
+    const [preset] = await getReportPresets()
+    const id = await createDraftReport(preset, '2026-12-10', {})
+    await deleteReport(id)
+    expect(await getReports()).toEqual([])
+    const [item] = await getTrashItems()
+    expect(item).toMatchObject({ itemType: 'report', itemId: id, title: 'Weekly (2026-12-10)' })
+    await restoreFromTrash(item.id)
+    expect((await getReports()).map(r => r.id)).toEqual([id])
+  })
+})

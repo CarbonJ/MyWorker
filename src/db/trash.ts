@@ -1,7 +1,7 @@
 /**
  * Trash — deleted records are kept for TRASH_DAYS and can be restored.
  *
- * Deleting a project, task, work log entry, metric, notebook page or contact moves a
+ * Deleting a project, task, work log entry, metric, notebook page, contact or report moves a
  * full copy of the row into the `trash` table (as JSON) and then deletes it, in
  * one transaction. A project carries its tasks, work log entries and metrics with it,
  * since deleting a project cascades to them. Restoring re-inserts the rows with
@@ -16,7 +16,7 @@ import { allowNextDataDrop, exec, getDb, persistToUserFolder, query, type SQLite
 
 export const TRASH_DAYS = 30
 
-export type TrashItemType = 'project' | 'task' | 'worklog' | 'note' | 'contact' | 'metric'
+export type TrashItemType = 'project' | 'task' | 'worklog' | 'note' | 'contact' | 'metric' | 'report'
 
 const TABLE: Record<TrashItemType, string> = {
   project: 'projects',
@@ -25,6 +25,7 @@ const TABLE: Record<TrashItemType, string> = {
   note: 'notebook_pages',
   contact: 'contacts',
   metric: 'project_metrics',
+  report: 'reports',
 }
 
 type Row = Record<string, SQLiteCompatibleType>
@@ -59,6 +60,7 @@ function titleOf(type: TrashItemType, row: Row): string {
     case 'note': return (row.title as string) || 'Untitled'
     case 'contact': return (row.name as string) || 'Unnamed contact'
     case 'metric': return `${row.value} ${row.unit ? `${row.unit} ` : ''}${row.label}`.trim()
+    case 'report': return `${(row.title as string) || 'Report'} (${row.report_date as string})`
   }
 }
 

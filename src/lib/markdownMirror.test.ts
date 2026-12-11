@@ -43,6 +43,10 @@ const data = {
     { id: 2, entry_date: '2026-11-24', body: '   ' },
   ],
   trash: [{ id: 1, kind: 'note', payload: '{}' }],
+  reports: [
+    { id: 1, title: 'Weekly to management', report_date: '2026-11-27', body: '# Weekly to management\n\n**Status:** *On track*\n', finalized_at: '2026-11-27 16:00:00' },
+    { id: 2, title: 'Draft', report_date: '2026-12-04', body: '', finalized_at: null },
+  ],
 }
 
 describe('markdown mirror', () => {
@@ -59,6 +63,7 @@ describe('markdown mirror', () => {
       'Projects/Archived/Q3- Audit.md',
       'Projects/Vendor Risk Review.md',
       'README.md',
+      'Reports/2026-11-27 Weekly to management.md',
     ])
   })
 
@@ -100,6 +105,11 @@ describe('markdown mirror', () => {
     expect(c).toContain('role: "Counsel"')
     expect(c).toContain('tags: ["legal", "vendor"]')
     expect(c).toContain('## Stakeholder on\n\n- [[Vendor Risk Review]]')
+  })
+
+  it('keeps finished reports as sent and leaves drafts out', () => {
+    expect(files.get('Reports/2026-11-27 Weekly to management.md')).toBe(
+      '---\ntype: "report"\ndate: "2026-11-27"\ntitle: "Weekly to management"\n---\n# Weekly to management\n\n**Status:** *On track*\n')
   })
 
   it('undoes editor escaping and skips empty journal days', () => {

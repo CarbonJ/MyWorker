@@ -25,6 +25,9 @@ export interface ExportData {
   savedViews?: Record<string, unknown>[]
   /** Daily Digest journal (added after v2 shipped; absent from older v2 files). */
   journalEntries?: Record<string, unknown>[]
+  /** Reports screen (3.39.0). */
+  reportPresets?: Record<string, unknown>[]
+  reports?: Record<string, unknown>[]
   /** Numbers recorded against projects (absent from older files). */
   projectMetrics?: Record<string, unknown>[]
   /** Deleted records awaiting restore or purge (absent from older files). */
@@ -83,6 +86,7 @@ export function validateBackupData(raw: unknown, appVersion?: string): ExportDat
   const optionalArrayKeys = [
     'dropdownOptions', 'workLogEntries', 'tasks',
     'contacts', 'notebookPages', 'savedViews', 'journalEntries', 'trash', 'projectMetrics',
+    'reportPresets', 'reports',
   ] as const
   for (const key of optionalArrayKeys) {
     if (data[key] !== undefined && !Array.isArray(data[key])) {
@@ -189,6 +193,20 @@ export function validateBackupData(raw: unknown, appVersion?: string): ExportDat
       throw new Error(`journalEntries[${i}]: entry_date must be a YYYY-MM-DD date string`)
     if (typeof j.body !== 'string')
       throw new Error(`journalEntries[${i}]: body must be a string`)
+  }
+  for (const [i, p] of (data.reportPresets ?? []).entries()) {
+    if (typeof p.name !== 'string' || !p.name.trim())
+      throw new Error(`reportPresets[${i}]: name must be a non-empty string`)
+    if (typeof p.fields !== 'string' || typeof p.filters !== 'string')
+      throw new Error(`reportPresets[${i}]: fields and filters must be strings`)
+  }
+  for (const [i, r] of (data.reports ?? []).entries()) {
+    if (typeof r.title !== 'string')
+      throw new Error(`reports[${i}]: title must be a string`)
+    if (typeof r.report_date !== 'string' || !ISO_DATE_RE.test(r.report_date))
+      throw new Error(`reports[${i}]: report_date must be a YYYY-MM-DD date string`)
+    if (typeof r.body !== 'string' || typeof r.comments !== 'string')
+      throw new Error(`reports[${i}]: body and comments must be strings`)
   }
   for (const [i, t] of (data.trash ?? []).entries()) {
     if (typeof t.item_type !== 'string' || typeof t.item_id !== 'number')

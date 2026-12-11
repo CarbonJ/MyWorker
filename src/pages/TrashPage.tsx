@@ -21,6 +21,7 @@ const TYPE_INFO: Record<TrashItemType, { label: string; icon: typeof Trash2 }> =
   note: { label: 'Note', icon: ENTITY_ICONS.note },
   contact: { label: 'Contact', icon: ENTITY_ICONS.contact },
   metric: { label: 'Metric', icon: ENTITY_ICONS.metric },
+  report: { label: 'Report', icon: ENTITY_ICONS.report },
 }
 
 function parseUtc(ts: string): Date {

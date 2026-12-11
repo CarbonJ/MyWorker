@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Separator } from '@/components/ui/separator'
 import { renderTemplate, applyReportFilter, RAG_ORDER } from '@/lib/reportTemplate'
+import { FilterChip } from '@/components/FilterChip'
 import { localToday } from '@/lib/utils'
 import { escapeCsv } from '@/lib/csv'
 import { metricLine, summarizeMetrics } from '@/lib/metrics'
@@ -66,18 +67,6 @@ function downloadCsv(content: string, filename: string) {
 
 
 // ── Sub-components ────────────────────────────────────────────────────────────
-
-function FilterChip({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" aria-pressed={on} onClick={onToggle}
-      className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${on
-        ? 'bg-foreground text-background border-foreground'
-        : 'bg-background text-muted-foreground line-through hover:text-foreground'}`}
-    >
-      {label}
-    </button>
-  )
-}
 
 function ChecklistSection({
   title,

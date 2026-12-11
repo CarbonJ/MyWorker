@@ -21,6 +21,7 @@ export const ENTITY_ICONS = {
   tag: Hash,
   area: Layers,
   metric: Gauge,
+  report: FileText,
 } satisfies Record<string, LucideIcon>
 
 /** Screens (the nav bar and the command palette's "Go to" list). */

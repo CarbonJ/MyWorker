@@ -17,6 +17,7 @@ export const GUARDED_TABLES: { key: string; label: string }[] = [
   { key: 'contacts', label: 'Contacts' },
   { key: 'journalEntries', label: 'Journal entries' },
   { key: 'projectMetrics', label: 'Metrics' },
+  { key: 'reports', label: 'Reports' },
 ]
 
 /** Record counts per guarded table, plus `inTrash` (records held in the Trash). */

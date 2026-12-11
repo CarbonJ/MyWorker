@@ -135,8 +135,8 @@ test('a backup imports in the browser; Data Health and the snapshot check report
   await expect(page.getByText(/All \d+ saved copies read back correctly/)).toBeVisible()
 })
 
-test('the report export narrows by RAG and status and downloads the brief layout', async ({ page }) => {
-  await startFresh(page)
+/** Imports a backup with four projects in one area (Red/Amber/Green, two statuses, two priorities). */
+async function importReportProjects(page: Page, workLogEntries: Record<string, unknown>[] = []) {
   const project = (id: number, name: string, rag: string, statusId: number, priorityId: number) => ({
     id, work_item: name, work_desc: '', rag_status: rag, priority_id: priorityId, latest_status: `${name} status`,
     product_area_id: 10, status_id: statusId, stakeholders: '[]', outcome: `${name} outcome`, business_value: `${name} value`,
@@ -151,7 +151,7 @@ test('the report export narrows by RAG and status and downloads the brief layout
       { id: 40, type: 'priority', label: 'High', sort_order: 0, color: '' },
       { id: 41, type: 'priority', label: 'Low', sort_order: 1, color: '' },
     ],
-    tasks: [], workLogEntries: [], contacts: [], notebookPages: [], savedViews: [], trash: [], journalEntries: [],
+    tasks: [], workLogEntries, contacts: [], notebookPages: [], savedViews: [], trash: [], journalEntries: [],
     projects: [project(1, 'Red One', 'Red', 30, 40), project(2, 'Amber One', 'Amber', 31, 40), project(3, 'Green One', 'Green', 30, 40), project(4, 'Red Low', 'Red', 30, 41)],
   }
   await page.goto('/settings?tab=data')
@@ -160,9 +160,14 @@ test('the report export narrows by RAG and status and downloads the brief layout
   })
   await page.getByRole('button', { name: 'Replace' }).click()
   await expect(page.getByText('Data imported successfully')).toBeVisible()
+}
 
-  await page.goto('/reporting')
-  await page.getByRole('button', { name: 'Export…' }).click()
+test('the report export narrows by RAG and status and downloads the brief layout', async ({ page }) => {
+  await startFresh(page)
+  await importReportProjects(page)
+
+  await page.goto('/reports')
+  await page.getByRole('button', { name: 'Quick export…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('4 of 4 projects included')
   await dialog.getByRole('button', { name: 'Green', exact: true }).click()
@@ -179,4 +184,60 @@ test('the report export narrows by RAG and status and downloads the brief layout
   expect(text).not.toContain('Amber One')
   expect(text).not.toContain('Green One')
   expect(text).not.toContain('Red Low')
+})
+
+test('a weekly report runs from a preset, takes comments, is kept as sent and copies for email', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await startFresh(page)
+  // This week's weekly update for Red One fills in its comment
+  const update = '**Weekly update**\n\n**What problem are we solving?**\nP\n\n**Why does it matter?**\nW\n\n**What changed?**\nSigned the DPA\n\n**What happens next?**\nRollout'
+  const now = await page.evaluate(() => new Date().toISOString().replace('T', ' ').slice(0, 19))
+  await importReportProjects(page, [{ id: 1, project_id: 1, note: update, is_system: 0, created_at: now }])
+
+  await page.goto('/reports')
+  await page.getByRole('button', { name: 'New preset' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name (also the report\'s title)').fill('Weekly to management')
+  await dialog.getByRole('button', { name: 'Green', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Low', exact: true }).click()
+  await dialog.getByRole('checkbox', { name: 'RAG' }).click()
+  await expect(dialog).toContainText('2 projects today')
+  await expect(dialog.getByText('**RAG:** Red')).toHaveCount(0)
+  await expect(dialog).toContainText('RAG: Red')
+  await dialog.getByRole('button', { name: 'Save preset' }).click()
+
+  await page.getByRole('button', { name: 'Run Weekly to management' }).click()
+  await expect(page.getByLabel('Red One')).toHaveValue('Signed the DPA')
+  await page.getByLabel('Amber One').fill('Waiting on budget')
+  await expect(page.getByText('Waiting on budget').last()).toBeVisible()
+  await page.getByRole('button', { name: 'Finish & save' }).click()
+  await expect(page.getByText('kept as sent')).toBeVisible()
+
+  // Saved to the folder file, finished, with the comments in the body
+  await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.reports?.[0]?.finalized_at ?? null).not.toBeNull()
+  const saved = (await readFolderJson(page, 'myworker-data.json')).reports[0]
+  expect(saved.title).toBe('Weekly to management')
+  expect(saved.body).toContain('**Comments:** Waiting on budget')
+  expect(saved.body).toContain('**Comments:** Signed the DPA')
+  expect(saved.body).not.toContain('Green One')
+  expect(saved.body).not.toContain('Red Low')
+
+  // Copy for email: formatted HTML with no Markdown marks, plus plain text
+  await page.getByRole('button', { name: 'Copy for email' }).click()
+  const clip = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read()
+    return {
+      html: await (await item.getType('text/html')).text(),
+      text: await (await item.getType('text/plain')).text(),
+    }
+  })
+  expect(clip.html).toContain('<h3')
+  expect(clip.html).toContain('<strong>Status:</strong>')
+  expect(clip.html).not.toContain('**')
+  expect(clip.text).toContain('Status: Red One status')
+  expect(clip.text).not.toContain('**')
+
+  // Search finds the finished report
+  await page.goto('/search?q=budget')
+  await expect(page.getByText('Weekly to management (')).toBeVisible()
 })

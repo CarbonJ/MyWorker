@@ -7,7 +7,7 @@ import {
   SNIPPET_MARK_END,
 } from '@/lib/searchQuery'
 
-export type SearchSourceType = 'project' | 'task' | 'work_log' | 'notebook' | 'contact' | 'journal'
+export type SearchSourceType = 'project' | 'task' | 'work_log' | 'notebook' | 'contact' | 'journal' | 'report'
 
 export interface SearchResult {
   sourceType: SearchSourceType
@@ -204,6 +204,16 @@ export async function searchEnriched(
     jRows.forEach(r => journalMap.set(r.id as number, r.entry_date as string))
   }
 
+  const reportIds = results.filter(r => r.sourceType === 'report').map(r => r.sourceId)
+  const reportMap = new Map<number, string>()
+  if (reportIds.length > 0) {
+    const rRows = await query(
+      `SELECT id, title, report_date FROM reports WHERE id IN (${reportIds.map(() => '?').join(', ')})`,
+      reportIds,
+    )
+    rRows.forEach(r => reportMap.set(r.id as number, `${r.title as string} (${r.report_date as string})`))
+  }
+
   const notebookMap = new Map<number, string>()
   if (notebookIds.length > 0) {
     const nbRows = await query(
@@ -248,6 +258,9 @@ export async function searchEnriched(
     if (r.sourceType === 'journal') {
       // title is the entry's YYYY-MM-DD date
       return { ...r, title: journalMap.get(r.sourceId) ?? '', projectName: '' }
+    }
+    if (r.sourceType === 'report') {
+      return { ...r, title: reportMap.get(r.sourceId) ?? 'Report', projectName: '' }
     }
     // work_log
     const wl = wlMap.get(r.sourceId)

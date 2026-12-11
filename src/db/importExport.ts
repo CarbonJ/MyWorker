@@ -83,6 +83,8 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     if (data.savedViews) await exec(sqlite, db, 'DELETE FROM saved_views')
     if (data.journalEntries) await exec(sqlite, db, 'DELETE FROM journal_entries')
     if (data.trash) await exec(sqlite, db, 'DELETE FROM trash')
+    if (data.reportPresets) await exec(sqlite, db, 'DELETE FROM report_presets')
+    if (data.reports) await exec(sqlite, db, 'DELETE FROM reports')
     // Metrics cascade with their projects; cleared explicitly all the same
     await exec(sqlite, db, 'DELETE FROM project_metrics')
 
@@ -248,6 +250,37 @@ export async function restoreFromData(raw: unknown): Promise<void> {
       )
     }
 
+    // Restore report presets and reports (3.39.0)
+    for (const p of data.reportPresets ?? []) {
+      await exec(sqlite, db,
+        `INSERT INTO report_presets (id, name, fields, filters, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
+        [
+          (p.id as number | null) ?? null,
+          p.name as string, (p.fields as string) ?? '[]', (p.filters as string) ?? '{}',
+          (p.sort_order as number | undefined) ?? 0,
+          (p.created_at as string | null) ?? null,
+          (p.updated_at as string | null) ?? null,
+        ],
+      )
+    }
+    for (const r of data.reports ?? []) {
+      await exec(sqlite, db,
+        `INSERT INTO reports (id, title, report_date, preset_id, fields, filters, comments, body, finalized_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
+        [
+          (r.id as number | null) ?? null,
+          r.title as string, r.report_date as string,
+          (r.preset_id as number | null) ?? null,
+          (r.fields as string) ?? '[]', (r.filters as string) ?? '{}',
+          (r.comments as string) ?? '{}', (r.body as string) ?? '',
+          (r.finalized_at as string | null) ?? null,
+          (r.created_at as string | null) ?? null,
+          (r.updated_at as string | null) ?? null,
+        ],
+      )
+    }
+
     // Restore the trash (deleted records still within their restore window)
     for (const t of data.trash ?? []) {
       await exec(sqlite, db,
@@ -303,6 +336,10 @@ export async function restoreFromData(raw: unknown): Promise<void> {
       SELECT name || ' ' || role || ' ' || group_name || ' ' || notes || ' ' || tags || ' ' || whos_who,
              'contact', id, 0
       FROM contacts
+    `)
+    await exec(sqlite, db, `
+      INSERT INTO fts_index (content, source_type, source_id, project_id)
+      SELECT title || ' ' || body, 'report', id, 0 FROM reports
     `)
 
     await exec(sqlite, db, 'COMMIT')

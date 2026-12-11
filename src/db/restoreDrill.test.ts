@@ -77,6 +77,14 @@ async function fillWithData(run: Run) {
     (1, 'prime', 'Red only', '{"rag":["Red"]}', '2026-05-01 08:00:00')`)
   await run(`INSERT INTO journal_entries (id, entry_date, body, created_at, updated_at) VALUES
     (1, '2026-12-08', 'Standup with [[Ana Silva]]\\\n\u00A0', '2026-12-08 08:00:00', '2026-12-08 18:00:00')`)
+  await run(`INSERT INTO report_presets (id, name, fields, filters, sort_order, created_at, updated_at) VALUES
+    (1, 'Weekly to management', '["outcome","value","status","comments"]', '{"areas":[2],"excludedRag":["Green"]}', 1,
+      '2026-12-01 08:00:00', '2026-12-02 08:00:00')`)
+  await run(`INSERT INTO reports (id, title, report_date, preset_id, fields, filters, comments, body, finalized_at,
+      created_at, updated_at) VALUES
+    (1, 'Weekly to management', '2026-12-04', 1, '["outcome","value","status","comments"]', '{"areas":[2]}',
+      '{"1":"Legal sign-off **Friday**"}', '# Weekly to management\n\n### Vendor risk refresh\n\n**Status:** *On track*',
+      '2026-12-04 16:00:00', '2026-12-04 09:00:00', '2026-12-04 16:00:00')`)
   await run(`INSERT INTO trash (id, item_type, item_id, title, payload, deleted_at) VALUES
     (1, 'contact', 7, 'Old contact', '{"contact":{"id":7,"name":"Old contact"}}', '2026-12-05 08:00:00')`)
   localStorage.setItem('myworker:app-name', 'Work Notebook')
@@ -195,6 +203,6 @@ describe('checking saved copies (Settings → Data)', () => {
       ['myworker-2026-12-09.json', true],
       ['myworker-2026-12-08.json', false],
     ])
-    expect(results[0]).toMatchObject({ ok: true, records: 10 })
+    expect(results[0]).toMatchObject({ ok: true, records: 11 })
   })
 })

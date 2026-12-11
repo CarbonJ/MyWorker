@@ -77,6 +77,62 @@ const PROJECT_METRICS_TABLE = `
       CREATE INDEX IF NOT EXISTS idx_project_metrics_project ON project_metrics(project_id);
 `
 
+// Reports screen: presets (what a report includes) and the reports run from
+// them. IF NOT EXISTS so ensureColumns can create them on a database whose
+// migration numbering came from a trial build.
+const REPORT_TABLES = `
+      CREATE TABLE IF NOT EXISTS report_presets (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT    NOT NULL,
+        fields     TEXT    NOT NULL DEFAULT '[]',
+        filters    TEXT    NOT NULL DEFAULT '{}',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TRIGGER IF NOT EXISTS report_presets_updated_at
+      AFTER UPDATE OF name, fields, filters ON report_presets
+      BEGIN
+        UPDATE report_presets SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+
+      -- A report is a draft (finalized_at NULL: projects and fields are live,
+      -- comments are kept per project id) until it is finished, when body holds
+      -- the Markdown exactly as sent. preset_id has no foreign key: the preset
+      -- may be deleted later.
+      CREATE TABLE IF NOT EXISTS reports (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        title        TEXT    NOT NULL,
+        report_date  TEXT    NOT NULL,
+        preset_id    INTEGER,
+        fields       TEXT    NOT NULL DEFAULT '[]',
+        filters      TEXT    NOT NULL DEFAULT '{}',
+        comments     TEXT    NOT NULL DEFAULT '{}',
+        body         TEXT    NOT NULL DEFAULT '',
+        finalized_at TEXT,
+        created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+        updated_at   TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TRIGGER IF NOT EXISTS reports_updated_at
+      AFTER UPDATE OF title, report_date, fields, filters, comments, body, finalized_at ON reports
+      BEGIN
+        UPDATE reports SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS fts_reports_insert AFTER INSERT ON reports BEGIN
+        INSERT INTO fts_index(content, source_type, source_id, project_id)
+        VALUES (NEW.title || ' ' || NEW.body, 'report', NEW.id, 0);
+      END;
+      CREATE TRIGGER IF NOT EXISTS fts_reports_update AFTER UPDATE OF title, body ON reports BEGIN
+        DELETE FROM fts_index WHERE source_type = 'report' AND source_id = OLD.id;
+        INSERT INTO fts_index(content, source_type, source_id, project_id)
+        VALUES (NEW.title || ' ' || NEW.body, 'report', NEW.id, 0);
+      END;
+      CREATE TRIGGER IF NOT EXISTS fts_reports_delete AFTER DELETE ON reports BEGIN
+        DELETE FROM fts_index WHERE source_type = 'report' AND source_id = OLD.id;
+      END;
+`
+
 export const ARCHIVED_AT_BACKFILL = `
   UPDATE projects
     SET archived_at = COALESCE(
@@ -862,6 +918,10 @@ const migrations: Migration[] = [
       ${PROJECT_METRICS_TABLE}
     `,
   },
+  {
+    version: 36,
+    up: REPORT_TABLES,
+  },
 ]
 
 /**
@@ -885,6 +945,7 @@ const REQUIRED_COLUMNS: { table: string; column: string; definition: string; bac
 
 async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
   await exec(sqlite, db, PROJECT_METRICS_TABLE)
+  await exec(sqlite, db, REPORT_TABLES)
   for (const { table, column, definition, backfill } of REQUIRED_COLUMNS) {
     const cols = await exec(sqlite, db, `PRAGMA table_info(${table});`)
     if (cols.some(c => c.name === column)) continue

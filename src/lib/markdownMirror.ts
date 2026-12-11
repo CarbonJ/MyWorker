@@ -15,6 +15,7 @@
  *   Notes/<title>.md
  *   Contacts/<name>.md
  *   Journal/<YYYY-MM-DD>.md
+ *   Reports/<YYYY-MM-DD> <title>.md   finished reports, as sent
  *
  * Fields go in YAML front matter. Tasks use Obsidian Tasks syntax (📅 due,
  * 🛫 start, ✅ done, [/] in progress), which still reads fine as plain text.
@@ -302,6 +303,15 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
     files.set(alloc('Journal/', date), `${frontMatter([['type', 'journal'], ['date', date]])}# ${date}\n\n${text}\n`)
   }
 
+  // ── Reports (finished ones only; a draft isn't a record of what was sent) ──
+  for (const r of rows(data, 'reports')) {
+    if (!r.finalized_at) continue
+    const date = str(r.report_date)
+    const title = str(r.title).trim() || 'Report'
+    files.set(alloc('Reports/', `${date} ${title}`),
+      `${frontMatter([['type', 'report'], ['date', date], ['title', title]])}${str(r.body).trim()}\n`)
+  }
+
   files.set('README.md', [
     '# MyWorker — markdown copy',
     '',
@@ -315,6 +325,7 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
     `- Areas/ — each area's projects and the tasks that belong to the area directly`,
     `- Inbox.md — tasks with no project or area`,
     `- Notes/, Contacts/, Journal/ — notebook pages, contacts and daily journal entries`,
+    `- Reports/ — finished reports, as they were sent`,
     `- Images live in ../${assetsFolder}/`,
     '',
     'Fields are in the front matter at the top of each file. Tasks use the Obsidian Tasks style:',

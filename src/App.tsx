@@ -29,6 +29,7 @@ const NAV_ITEMS = [
   { to: '/tags', label: 'Tags', icon: SCREEN_ICONS.tags },
   { to: '/calendar', label: 'Calendar', icon: SCREEN_ICONS.calendar },
   { to: '/reporting', label: 'Dashboard', icon: SCREEN_ICONS.dashboard },
+  { to: '/reports', label: 'Reports', icon: SCREEN_ICONS.reports },
   { to: '/search', label: 'Search', icon: SCREEN_ICONS.search },
   { to: '/archive', label: 'Archive', icon: SCREEN_ICONS.archive },
   { to: '/settings', label: 'Settings', icon: SCREEN_ICONS.settings },

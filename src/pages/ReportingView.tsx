@@ -8,10 +8,8 @@ import { getAllProjects, markProjectReviewed, restoreProjectReviewed, setProject
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import { getAllTasks, updateTask } from '@/db/tasks'
 import { getAllWorkLogEntries } from '@/db/workLog'
-import { getAllMetrics } from '@/db/metrics'
 import { getSavedViewsForPage, upsertSavedView, deleteSavedView } from '@/db/savedViews'
-import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry, ProjectMetric } from '@/types'
-import { ReportingExportModal } from '@/components/ReportingExportModal'
+import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -59,7 +57,6 @@ interface PageData {
   projectStatuses: DropdownOption[]
   allTasks: Task[]
   allWorkLog: WorkLogEntry[]
-  allMetrics: ProjectMetric[]
 }
 
 function ExpandableText({ children, textKey }: { children: ReactNode; textKey: string }) {
@@ -143,14 +140,11 @@ export default function ReportingView() {
   const [saveViewName, setSaveViewName] = useState('')
   const [saveViewOpen, setSaveViewOpen] = useState(false)
 
-  // Export modal
-  const [exportOpen, setExportOpen] = useState(false)
 
   // Metrics panel
   const [metricsOpen, setMetricsOpen] = useState(
     () => localStorage.getItem('myworker:reportingMetricsOpen') !== 'false'
   )
-  const [exportFormat, setExportFormat] = useState<'brief' | 'detailed'>('detailed')
 
   const toggleMetrics = () => {
     setMetricsOpen(v => {
@@ -190,16 +184,15 @@ export default function ReportingView() {
 
   const { data, reload: load, patchData } = useDataLoader<PageData>(
     async () => {
-      const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics] = await Promise.all([
+      const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog] = await Promise.all([
         getAllProjects(),
         getDropdownOptions('priority'),
         getDropdownOptions('product_area'),
         getDropdownOptions('project_status'),
         getAllTasks(),
         getAllWorkLogEntries(),
-        getAllMetrics(),
       ])
-      return { projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog, allMetrics }
+      return { projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog }
     },
     'Failed to load projects',
   )
@@ -210,7 +203,6 @@ export default function ReportingView() {
   const projectStatuses = data?.projectStatuses ?? []
   const allTasks        = data?.allTasks        ?? []
   const allWorkLog      = data?.allWorkLog      ?? []
-  const allMetrics      = data?.allMetrics      ?? []
 
   const labelFor = (opts: DropdownOption[], id: number | null) =>
     opts.find(o => o.id === id)?.label ?? '—'
@@ -856,8 +848,8 @@ export default function ReportingView() {
             />
             <span className="text-xs text-muted-foreground">Filter insights</span>
           </label>
-          <Button variant="outline" size="sm" className="h-8 text-xs" style={btnStyle} onClick={() => setExportOpen(true)}>
-            Export…
+          <Button variant="outline" size="sm" className="h-8 text-xs" style={btnStyle} onClick={() => navigate('/reports')}>
+            Reports…
           </Button>
           <button
             onClick={load}
@@ -1358,20 +1350,6 @@ export default function ReportingView() {
         projects={projects}
       />
 
-      {/* ── Export Modal ─────────────────────────────────────────────────── */}
-      <ReportingExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        projects={sorted}
-        productAreas={productAreas}
-        priorities={priorities}
-        projectStatuses={projectStatuses}
-        allTasks={allTasks}
-        allWorkLog={allWorkLog}
-        allMetrics={allMetrics}
-        exportFormat={exportFormat}
-        onExportFormatChange={setExportFormat}
-      />
     </div>
   )
 }

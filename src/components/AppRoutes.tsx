@@ -14,6 +14,7 @@ import TagsPage from '@/pages/TagsPage'
 import TrashPage from '@/pages/TrashPage'
 import CalendarPage from '@/pages/CalendarPage'
 import DataHealthPage from '@/pages/DataHealthPage'
+import ReportsPage from '@/pages/ReportsPage'
 
 /**
  * The app's route table. Rendered both by the main content area (under the outer
@@ -26,6 +27,7 @@ export function AppRoutes() {
       <Route path="/" element={<Prime />} />
       <Route path="/projects/:id" element={<ProjectDetail />} />
       <Route path="/reporting" element={<ReportingView />} />
+      <Route path="/reports" element={<ReportsPage />} />
       <Route path="/health" element={<DataHealthPage />} />
       <Route path="/digest" element={<DailyDigestView />} />
       <Route path="/weekly" element={<WeeklyReportView />} />

@@ -143,3 +143,30 @@ export interface NotebookBacklink {
   snippet: string
   createdAt: string
 }
+
+/** Reports screen: what a report includes. fields / filters are JSON (src/lib/report.ts parses them). */
+export interface ReportPreset {
+  id: number
+  name: string
+  fields: string
+  filters: string
+  sortOrder: number
+}
+
+/** A report run from a preset: a draft until finalizedAt is set, then body is the Markdown as sent. */
+export interface Report {
+  id: number
+  title: string
+  /** Local YYYY-MM-DD. */
+  reportDate: string
+  presetId: number | null
+  fields: string
+  filters: string
+  /** JSON: comments by project id. */
+  comments: string
+  body: string
+  /** UTC timestamp; null while a draft. */
+  finalizedAt: string | null
+  createdAt: string
+  updatedAt: string
+}

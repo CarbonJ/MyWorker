@@ -69,6 +69,9 @@ export function CommandPalette({ open, onClose, onNewTask, onNewProject }: Props
               <CommandItem value="dashboard reporting meeting table" onSelect={() => go('/reporting')}>
                 <SCREEN_ICONS.dashboard className="text-muted-foreground" /> Dashboard
               </CommandItem>
+              <CommandItem value="reports status report presets export management" onSelect={() => go('/reports')}>
+                <SCREEN_ICONS.reports className="text-muted-foreground" /> Reports
+              </CommandItem>
               <CommandItem value="archive" onSelect={() => go('/archive')}>
                 <SCREEN_ICONS.archive className="text-muted-foreground" /> Archive
               </CommandItem>
