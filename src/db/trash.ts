@@ -181,6 +181,8 @@ export async function restoreFromTrash(trashId: number): Promise<string | null> 
     for (const t of payload.tasks ?? []) await insertRow('tasks', t)
     for (const w of payload.workLogEntries ?? []) await insertRow('work_log_entries', w)
     for (const m of payload.metrics ?? []) await insertRow('project_metrics', m)
+    // A restored draft starts its old-draft clock again (expireOldDrafts would move it straight back)
+    if (type === 'report') await exec(sqlite, db, `UPDATE reports SET updated_at = datetime('now') WHERE id = ? AND finalized_at IS NULL`, [row.id])
     await exec(sqlite, db, `DELETE FROM trash WHERE id = ?`, [trashId])
     await exec(sqlite, db, 'COMMIT')
   } catch (err) {

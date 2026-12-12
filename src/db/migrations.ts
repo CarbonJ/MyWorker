@@ -133,6 +133,22 @@ const REPORT_TABLES = `
       END;
 `
 
+/** The report updated_at triggers with the opening and closing text (migration 37) in their column lists. */
+const REPORT_TEXT_TRIGGERS = `
+      DROP TRIGGER IF EXISTS report_presets_updated_at;
+      CREATE TRIGGER report_presets_updated_at
+      AFTER UPDATE OF name, fields, filters, intro, outro ON report_presets
+      BEGIN
+        UPDATE report_presets SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+      DROP TRIGGER IF EXISTS reports_updated_at;
+      CREATE TRIGGER reports_updated_at
+      AFTER UPDATE OF title, report_date, fields, filters, comments, intro, outro, body, finalized_at ON reports
+      BEGIN
+        UPDATE reports SET updated_at = datetime('now') WHERE id = NEW.id;
+      END;
+`
+
 export const ARCHIVED_AT_BACKFILL = `
   UPDATE projects
     SET archived_at = COALESCE(
@@ -922,6 +938,23 @@ const migrations: Migration[] = [
     version: 36,
     up: REPORT_TABLES,
   },
+  {
+    version: 37,
+    up: `
+      -- A notebook page can be the template for new Journal entries ('journal') or
+      -- new notebook pages ('page'); at most one page per role. Not in the
+      -- updated_at trigger's column list, so choosing one isn't an edit.
+      ALTER TABLE notebook_pages ADD COLUMN template_for TEXT NOT NULL DEFAULT '';
+
+      -- Opening and closing text of a report preset, copied into each report run
+      -- from it (and editable there) like its fields and filters. These are edits.
+      ALTER TABLE report_presets ADD COLUMN intro TEXT NOT NULL DEFAULT '';
+      ALTER TABLE report_presets ADD COLUMN outro TEXT NOT NULL DEFAULT '';
+      ALTER TABLE reports ADD COLUMN intro TEXT NOT NULL DEFAULT '';
+      ALTER TABLE reports ADD COLUMN outro TEXT NOT NULL DEFAULT '';
+      ${REPORT_TEXT_TRIGGERS}
+    `,
+  },
 ]
 
 /**
@@ -941,6 +974,11 @@ const REQUIRED_COLUMNS: { table: string; column: string; definition: string; bac
   { table: 'projects', column: 'business_value', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'projects', column: 'weekly_update', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'projects', column: 'weekly_update_at', definition: 'TEXT' },
+  { table: 'notebook_pages', column: 'template_for', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'report_presets', column: 'intro', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'report_presets', column: 'outro', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'reports', column: 'intro', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'reports', column: 'outro', definition: "TEXT NOT NULL DEFAULT ''" },
 ]
 
 async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
@@ -964,6 +1002,12 @@ async function ensureColumns({ sqlite, db }: DbHandle): Promise<void> {
   if (!String(projectTrigger[0]?.sql ?? '').includes('business_value')) {
     console.warn('[MyWorker] Recreating the projects updated_at trigger')
     await exec(sqlite, db, PROJECTS_UPDATED_AT_TRIGGER)
+  }
+  // …and the report ones the opening and closing text
+  const reportTrigger = await exec(sqlite, db, `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'reports_updated_at';`)
+  if (!String(reportTrigger[0]?.sql ?? '').includes('outro')) {
+    console.warn('[MyWorker] Recreating the report updated_at triggers')
+    await exec(sqlite, db, REPORT_TEXT_TRIGGERS)
   }
 }
 

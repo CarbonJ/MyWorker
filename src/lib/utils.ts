@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import { formatYmd, loadAppDateFormat } from "./dateFormat"
+import { formatDateTime, formatTime, formatYmd, loadAppDateFormat } from "./dateFormat"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -13,6 +13,23 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function fmtDate(iso: string): string {
   return formatYmd(iso, loadAppDateFormat())
+}
+
+/** A database timestamp (UTC 'YYYY-MM-DD HH:MM:SS') as a local Date. */
+export function parseDbTimestamp(ts: string): Date {
+  return new Date(ts.replace(' ', 'T').replace(/([^Z])$/, '$1Z'))
+}
+
+/** A database timestamp shown in the app's date and time formats. */
+export function fmtTimestamp(ts: string): string {
+  const d = parseDbTimestamp(ts)
+  return Number.isNaN(d.getTime()) ? ts : formatDateTime(d)
+}
+
+/** The local clock time of a database timestamp, in the app's time format. */
+export function fmtTimestampTime(ts: string): string {
+  const d = parseDbTimestamp(ts)
+  return Number.isNaN(d.getTime()) ? '' : formatTime(d)
 }
 
 /**

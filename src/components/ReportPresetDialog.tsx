@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { FilterChip } from '@/components/FilterChip'
 import { WikiLinkContent } from '@/components/WikiLinkContent'
 import {
@@ -46,6 +47,8 @@ function PresetForm({ preset, data, onClose, onSaved }: Omit<Props, 'open'>) {
   const [name, setName] = useState(preset?.name ?? 'Weekly report')
   const [fields, setFields] = useState<ReportField[]>(() => preset ? parseFields(preset.fields) : [...DEFAULT_FIELDS])
   const [filters, setFilters] = useState<ReportFilters>(() => preset ? parseFilters(preset.filters) : NO_FILTERS)
+  const [intro, setIntro] = useState(preset?.intro ?? '')
+  const [outro, setOutro] = useState(preset?.outro ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   // Included fields in report order, then the rest in picker order
@@ -62,10 +65,10 @@ function PresetForm({ preset, data, onClose, onSaved }: Omit<Props, 'open'>) {
   const preview = useMemo(() => {
     const first = reportProjects(data.projects, filters)[0]
     return buildReportMarkdown({
-      title: name, date: localToday(), fields, filters, data,
+      title: name, date: localToday(), fields, filters, data, intro, outro,
       comments: first ? { [first.id]: 'Your comment for this week.' } : {},
     })
-  }, [name, fields, filters, data])
+  }, [name, fields, filters, data, intro, outro])
   const included = reportProjects(data.projects, filters).length
 
   const chipRow = (label: string, options: DropdownOption[], key: ExcludeKey, none: string) => (
@@ -82,8 +85,8 @@ function PresetForm({ preset, data, onClose, onSaved }: Omit<Props, 'open'>) {
     const trimmed = name.trim()
     if (!trimmed) { toast.error('Give the preset a name'); return }
     try {
-      if (preset) await updateReportPreset(preset.id, trimmed, JSON.stringify(fields), JSON.stringify(filters))
-      else await createReportPreset(trimmed, JSON.stringify(fields), JSON.stringify(filters))
+      if (preset) await updateReportPreset(preset.id, trimmed, JSON.stringify(fields), JSON.stringify(filters), intro, outro)
+      else await createReportPreset(trimmed, JSON.stringify(fields), JSON.stringify(filters), intro, outro)
       onSaved()
     } catch (err) {
       console.error('[MyWorker] Could not save the report preset', err)
@@ -117,6 +120,12 @@ function PresetForm({ preset, data, onClose, onSaved }: Omit<Props, 'open'>) {
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-muted-foreground" htmlFor="preset-name">Name (also the report's title)</label>
             <Input id="preset-name" value={name} onChange={e => setName(e.target.value)} />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="preset-intro">Opening text (above the projects)</label>
+            <Textarea id="preset-intro" rows={2} value={intro} onChange={e => setIntro(e.target.value)}
+              placeholder="e.g. Hi team, here is this week's status." />
           </div>
 
           <div className="space-y-1.5">
@@ -162,6 +171,13 @@ function PresetForm({ preset, data, onClose, onSaved }: Omit<Props, 'open'>) {
             {chipRow('Priority', data.priorities, 'excludedPriority', 'No priority')}
             {chipRow('Status', data.projectStatuses, 'excludedStatus', 'No status')}
             <p className="text-xs text-muted-foreground">{included} project{included === 1 ? '' : 's'} today. Values added later are included.</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="preset-outro">Closing text (below the projects)</label>
+            <Textarea id="preset-outro" rows={2} value={outro} onChange={e => setOutro(e.target.value)}
+              placeholder="e.g. Let me know if you have questions." />
+            <p className="text-xs text-muted-foreground">Both are copied into each report, where you can change them for that report. Markdown works.</p>
           </div>
         </div>
 

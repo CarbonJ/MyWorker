@@ -15,6 +15,7 @@ import { getLastMirrorResult, updateMarkdownMirrorNow, MIRROR_EVENT, MIRROR_FOLD
 import { Separator } from '@/components/ui/separator'
 import { SectionHeader } from '@/components/settings/SettingsParts'
 import { askConfirm } from '@/lib/confirm'
+import { formatTime } from '@/lib/dateFormat'
 
 interface DataStats {
   projects: number
@@ -223,7 +224,7 @@ export function StorageSection() {
                 </span>
               ) : folderSave.lastSavedAt ? (
                 <span className="text-sm text-muted-foreground">
-                  Last saved to folder at {new Date(folderSave.lastSavedAt).toLocaleTimeString()}
+                  Last saved to folder at {formatTime(new Date(folderSave.lastSavedAt))}
                 </span>
               ) : null}
             </div>

@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Choice, Group, SectionHeader } from '@/components/settings/SettingsParts'
 import { useDataLoader } from '@/hooks/useDataLoader'
-import { deleteReportPreset, getReportPresets, reorderReportPresets, updateReportPreset } from '@/db/reports'
+import { DRAFT_EXPIRY_CHOICES, DRAFT_EXPIRY_KEY, deleteReportPreset, getReportPresets, loadDraftExpiryDays, reorderReportPresets, updateReportPreset } from '@/db/reports'
 import { DATE_FORMATS, formatYmd, loadReportDateFormat, REPORT_DATE_FORMAT_KEY, type DateFormat } from '@/lib/dateFormat'
 import { EMAIL_FONTS, EMAIL_FONT_KEY, EMAIL_FONT_SIZES, EMAIL_FONT_SIZE_KEY, loadEmailFont } from '@/lib/reportEmail'
 import { askConfirm } from '@/lib/confirm'
@@ -17,6 +17,7 @@ export function ReportsSection() {
   const { data: presets, reload } = useDataLoader(getReportPresets, 'Couldn\'t load report presets')
   const [dateFormat, setDateFormat] = useState<DateFormat>(loadReportDateFormat)
   const [email, setEmail] = useState(loadEmailFont)
+  const [draftDays, setDraftDays] = useState(loadDraftExpiryDays)
 
   const failed = (what: string) => (err: unknown) => {
     console.error(`[MyWorker] Could not ${what}`, err)
@@ -32,7 +33,7 @@ export function ReportsSection() {
   const rename = (p: ReportPreset, name: string) => {
     const clean = name.trim()
     if (!clean || clean === p.name) return
-    updateReportPreset(p.id, clean, p.fields, p.filters).then(reload, failed('rename the preset'))
+    updateReportPreset(p.id, clean, p.fields, p.filters, p.intro, p.outro).then(reload, failed('rename the preset'))
   }
   const remove = async (p: ReportPreset) => {
     if (!(await askConfirm(`Delete the preset "${p.name}"? Reports already run from it are kept.`, { title: 'Delete preset?', confirmLabel: 'Delete', destructive: true }))) return
@@ -71,6 +72,12 @@ export function ReportsSection() {
             </div>
           ))}
         </div>
+      </Group>
+
+      <Group title="Old drafts" hint="Checked when the app starts. A draft that hasn't changed for this long goes to the Trash, where it can be restored for 30 days. Finished reports are never removed.">
+        <Choice label="Move old drafts to the Trash" value={draftDays}
+          options={DRAFT_EXPIRY_CHOICES.map(d => [d, d ? `After ${d} days` : 'Never'] as const)}
+          onChange={d => { setDraftDays(d); if (d) localStorage.setItem(DRAFT_EXPIRY_KEY, String(d)); else localStorage.removeItem(DRAFT_EXPIRY_KEY) }} />
       </Group>
 
       <Group title="Report dates" hint="Used in reports you run from now on, and in Quick export.">

@@ -25,6 +25,7 @@ import { recordRoute } from '@/lib/refRoutes'
 import { loadGuiSettings, altRowStyle } from '@/lib/guiSettings'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { askConfirm } from '@/lib/confirm'
+import { fmtDate, fmtTimestamp } from '@/lib/utils'
 
 interface Props {
   projectId: number
@@ -200,7 +201,7 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
         {visibleItems.map((item, index) => {
           if (item.kind === 'note') {
             const ref = item.ref
-            const dateStr = new Date(ref.createdAt.replace(' ', 'T').replace(/([^Z])$/, '$1Z')).toLocaleString()
+            const dateStr = fmtTimestamp(ref.createdAt)
             return (
               <div key={`note-${ref.pageId}`} className="px-3 py-2" style={altRowStyle(rowColor, rowOpacity, index)}>
                 <div className="flex items-center gap-1.5 mb-1">
@@ -224,8 +225,8 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
           if (item.kind === 'mention') {
             const ref = item.ref
             const when = ref.date.length === 10
-              ? new Date(ref.date + 'T12:00:00').toLocaleDateString()
-              : new Date(ref.date.replace(' ', 'T').replace(/([^Z])$/, '$1Z')).toLocaleString()
+              ? fmtDate(ref.date)
+              : fmtTimestamp(ref.date)
             return (
               <div key={`mention-${ref.sourceType}-${ref.id}`} className="px-3 py-2" style={altRowStyle(rowColor, rowOpacity, index)}>
                 <div className="flex items-center gap-1.5 mb-1">
@@ -250,7 +251,7 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
             <div key={`log-${entry.id}`} className="px-3 py-2" style={altRowStyle(rowColor, rowOpacity, index)}>
               <div className="flex items-center gap-1.5 mb-0.5">
                 <p className="text-xs text-muted-foreground">
-                  {new Date(entry.createdAt.replace(' ', 'T').replace(/([^Z])$/, '$1Z')).toLocaleString()}
+                  {fmtTimestamp(entry.createdAt)}
                 </p>
                 {editingId !== entry.id && (
                   <>

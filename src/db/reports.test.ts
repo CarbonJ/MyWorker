@@ -12,10 +12,11 @@ import * as SQLite from '@/vendor/wa-sqlite/sqlite-api.js'
 import { setDbForTests, type DbHandle } from './index'
 import { runMigrations } from './migrations'
 import {
-  createDraftReport, createReportPreset, deleteReport, finalizeReport, getReport, getReportPresets, getReports, reorderReportPresets, updateDraftReport,
+  createDraftReport, createReportPreset, deleteReport, expireOldDrafts, finalizeReport, getReport, getReportPresets, getReports, reorderReportPresets, updateDraftReport,
 } from './reports'
 import { getTrashItems, restoreFromTrash } from './trash'
 import { searchAll } from './search'
+import { run } from './index'
 
 const wasmBinary = readFileSync(path.resolve(__dirname, '../../public/wa-sqlite-async-2.0.10.wasm'))
 
@@ -30,7 +31,7 @@ async function database() {
 describe('reports', () => {
   it('a draft takes edits; once finished it is kept as sent', async () => {
     await database()
-    await createReportPreset('Weekly to management', '["status","comments"]', '{"excludedRag":["Green"]}')
+    await createReportPreset('Weekly to management', '["status","comments"]', '{"excludedRag":["Green"]}', 'Hi team', 'Thanks')
     const [preset] = await getReportPresets()
     const id = await createDraftReport(preset, '2026-12-10', { 1: 'From the weekly update' })
 
@@ -38,6 +39,10 @@ describe('reports', () => {
     let r = (await getReport(id))!
     expect(r).toMatchObject({ title: 'Week 50', reportDate: '2026-12-10', presetId: preset.id, finalizedAt: null, fields: '["status","comments"]' })
     expect(JSON.parse(r.comments)).toEqual({ 1: 'Edited' })
+    expect(r).toMatchObject({ intro: 'Hi team', outro: 'Thanks' })
+    await updateDraftReport(id, { intro: 'Hello all' })
+    expect((await getReport(id))!.intro).toBe('Hello all')
+    expect((await getReportPresets())[0].intro).toBe('Hi team')
 
     await finalizeReport(id, '# Week 50\n\nVendor quarterly sign-off')
     await updateDraftReport(id, { title: 'Changed later', comments: {} })
@@ -52,7 +57,7 @@ describe('reports', () => {
 
   it('deleting a report moves it to the Trash, and it restores', async () => {
     await database()
-    await createReportPreset('Weekly', '[]', '{}')
+    await createReportPreset('Weekly', '[]', '{}', '', '')
     const [preset] = await getReportPresets()
     const id = await createDraftReport(preset, '2026-12-10', {})
     await deleteReport(id)
@@ -65,11 +70,30 @@ describe('reports', () => {
 
   it('presets keep the order set in Settings', async () => {
     await database()
-    await createReportPreset('A', '[]', '{}')
-    await createReportPreset('B', '[]', '{}')
-    await createReportPreset('C', '[]', '{}')
+    await createReportPreset('A', '[]', '{}', '', '')
+    await createReportPreset('B', '[]', '{}', '', '')
+    await createReportPreset('C', '[]', '{}', '', '')
     const ids = (await getReportPresets()).map(p => p.id)
     await reorderReportPresets([ids[2], ids[0], ids[1]])
     expect((await getReportPresets()).map(p => p.name)).toEqual(['C', 'A', 'B'])
+  })
+  it('old drafts go to the Trash when asked; finished reports and recent drafts stay', async () => {
+    await database()
+    await createReportPreset('Weekly', '[]', '{}', '', '')
+    const [preset] = await getReportPresets()
+    const old = await createDraftReport(preset, '2026-11-01', {})
+    const recent = await createDraftReport(preset, '2026-12-08', {})
+    const done = await createDraftReport(preset, '2026-11-01', {})
+    await finalizeReport(done, 'sent')
+    await run(`UPDATE reports SET updated_at = '2026-11-01 12:00:00' WHERE id IN (?, ?)`, [old, done])
+
+    expect(await expireOldDrafts('2026-12-10', 0)).toBe(0)
+    expect(await expireOldDrafts('2026-12-10', 14)).toBe(1)
+    expect((await getReports()).map(r => r.id).sort()).toEqual([recent, done].sort())
+
+    // Restored, it starts over rather than going straight back
+    const [item] = await getTrashItems()
+    await restoreFromTrash(item.id)
+    expect(await expireOldDrafts('2026-12-10', 14)).toBe(0)
   })
 })

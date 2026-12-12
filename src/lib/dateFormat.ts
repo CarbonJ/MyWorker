@@ -37,3 +37,29 @@ export function formatYmd(iso: string, format: DateFormat): string {
     case 'YYYY-MM-DD': return `${y}-${m}-${d}`
   }
 }
+
+export const TIME_FORMATS = ['12h', '24h'] as const
+export type TimeFormat = typeof TIME_FORMATS[number]
+export const TIME_FORMAT_KEY = 'myworker:time-format'
+
+export function loadTimeFormat(): TimeFormat {
+  try {
+    return localStorage.getItem(TIME_FORMAT_KEY) === '24h' ? '24h' : '12h'
+  } catch {
+    return '12h'
+  }
+}
+
+/** A clock time: "3:05 PM" or "15:05". */
+export function formatTime(d: Date, format: TimeFormat = loadTimeFormat()): string {
+  const m = String(d.getMinutes()).padStart(2, '0')
+  if (format === '24h') return `${String(d.getHours()).padStart(2, '0')}:${m}`
+  const h = d.getHours() % 12 || 12
+  return `${h}:${m} ${d.getHours() < 12 ? 'AM' : 'PM'}`
+}
+
+/** A moment as the app's date format plus the time format. */
+export function formatDateTime(d: Date, dateFormat: DateFormat = loadAppDateFormat(), timeFormat: TimeFormat = loadTimeFormat()): string {
+  const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return `${formatYmd(ymd, dateFormat)} ${formatTime(d, timeFormat)}`
+}

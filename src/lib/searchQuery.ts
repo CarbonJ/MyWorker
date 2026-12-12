@@ -4,6 +4,8 @@
  * the wa-sqlite WASM stack.
  */
 
+import { tagKey } from './tags'
+
 /**
  * Sentinel characters wrapping matched terms in FTS5 snippet() output.
  * The snippet is plain text (never HTML) — the UI splits on these sentinels
@@ -78,4 +80,41 @@ export function buildFtsMatchExpr(parsed: { include: string[]; exclude: string[]
     parts.push(...parsed.exclude.map(t => `NOT ${t}*`))
   }
   return parts.join(' ')
+}
+
+/**
+ * Takes the tag terms out of a search: `#tag` keeps only records carrying that
+ * exact tag (in a tag field or as an inline #tag, matched like the Tags screen:
+ * case-insensitive, space = hyphen); `-#tag` or `NOT #tag` leaves them out.
+ * The rest is searched as words.
+ */
+export function splitTagTerms(raw: string): { text: string; tags: string[]; excludeTags: string[] } {
+  const tokens = raw.trim().split(/\s+/).filter(Boolean)
+  const words: string[] = []
+  const tags: string[] = []
+  const excludeTags: string[] = []
+  const tagOf = (t: string) => {
+    const m = /^#([^#\s]+?)[.,;:!?)]*$/.exec(t)
+    return m ? tagKey(m[1]) : null
+  }
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]
+    if (t.toUpperCase() === 'NOT' && i + 1 < tokens.length && tagOf(tokens[i + 1])) {
+      excludeTags.push(tagOf(tokens[++i])!)
+    } else if (t.startsWith('-') && tagOf(t.slice(1))) {
+      excludeTags.push(tagOf(t.slice(1))!)
+    } else if (tagOf(t)) {
+      tags.push(tagOf(t)!)
+    } else {
+      words.push(t)
+    }
+  }
+  return { text: words.join(' '), tags: [...new Set(tags)], excludeTags: [...new Set(excludeTags)] }
+}
+
+/** Highlights each `#tag` (by tag key) in a snippet with the snippet markers. */
+export function markTags(snippet: string, keys: string[]): string {
+  if (!keys.length) return snippet
+  return snippet.replace(/#[\p{L}\p{N}_/-]+/gu, m =>
+    keys.includes(tagKey(m.slice(1))) ? `${SNIPPET_MARK_START}${m}${SNIPPET_MARK_END}` : m)
 }

@@ -174,12 +174,16 @@ export interface BuildReportInput {
   /** Comments by project id. */
   comments: Record<string, string>
   data: ReportData
+  /** Markdown above the projects and below them; left out when empty. */
+  intro?: string
+  outro?: string
 }
 
 /** The report as Markdown. */
-export function buildReportMarkdown({ title, date, fields, filters, comments, data }: BuildReportInput): string {
+export function buildReportMarkdown({ title, date, fields, filters, comments, data, intro = '', outro = '' }: BuildReportInput): string {
   const [y, m, d] = date.split('-').map(Number)
   const parts = [`# ${oneLine(title) || 'Status Report'}`, `_Generated ${reportDate(new Date(y, m - 1, d))}_`]
+  if (intro.trim()) parts.push(intro.trim())
   const groups = groupByArea(reportProjects(data.projects, filters), data)
   const dateFormat = loadReportDateFormat()
   if (groups.length === 0) parts.push('_No projects match this report\'s filters._')
@@ -190,6 +194,7 @@ export function buildReportMarkdown({ title, date, fields, filters, comments, da
       parts.push(...projectLines(p, fields, comments[String(p.id)] ?? '', data, date, dateFormat))
     }
   }
+  if (outro.trim()) parts.push(outro.trim())
   return parts.join('\n\n') + '\n'
 }
 

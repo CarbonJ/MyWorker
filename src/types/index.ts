@@ -151,6 +151,9 @@ export interface ReportPreset {
   fields: string
   filters: string
   sortOrder: number
+  /** Markdown shown above the projects (e.g. a greeting) and below them (a sign-off). */
+  intro: string
+  outro: string
 }
 
 /** A report run from a preset: a draft until finalizedAt is set, then body is the Markdown as sent. */
@@ -164,6 +167,9 @@ export interface Report {
   filters: string
   /** JSON: comments by project id. */
   comments: string
+  /** Opening and closing text, copied from the preset and editable while a draft. */
+  intro: string
+  outro: string
   body: string
   /** UTC timestamp; null while a draft. */
   finalizedAt: string | null

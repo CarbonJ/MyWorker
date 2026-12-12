@@ -177,6 +177,8 @@ export function validateBackupData(raw: unknown, appVersion?: string): ExportDat
       throw new Error(`notebookPages[${i}]: title must be a string`)
     if (typeof n.body !== 'string')
       throw new Error(`notebookPages[${i}]: body must be a string`)
+    if (n.template_for !== undefined && typeof n.template_for !== 'string')
+      throw new Error(`notebookPages[${i}]: template_for must be a string`)
   }
 
   for (const [i, v] of (data.savedViews ?? []).entries()) {
@@ -199,6 +201,8 @@ export function validateBackupData(raw: unknown, appVersion?: string): ExportDat
       throw new Error(`reportPresets[${i}]: name must be a non-empty string`)
     if (typeof p.fields !== 'string' || typeof p.filters !== 'string')
       throw new Error(`reportPresets[${i}]: fields and filters must be strings`)
+    if ((p.intro !== undefined && typeof p.intro !== 'string') || (p.outro !== undefined && typeof p.outro !== 'string'))
+      throw new Error(`reportPresets[${i}]: opening and closing text must be strings`)
   }
   for (const [i, r] of (data.reports ?? []).entries()) {
     if (typeof r.title !== 'string')
@@ -207,6 +211,8 @@ export function validateBackupData(raw: unknown, appVersion?: string): ExportDat
       throw new Error(`reports[${i}]: report_date must be a YYYY-MM-DD date string`)
     if (typeof r.body !== 'string' || typeof r.comments !== 'string')
       throw new Error(`reports[${i}]: body and comments must be strings`)
+    if ((r.intro !== undefined && typeof r.intro !== 'string') || (r.outro !== undefined && typeof r.outro !== 'string'))
+      throw new Error(`reports[${i}]: opening and closing text must be strings`)
   }
   for (const [i, t] of (data.trash ?? []).entries()) {
     if (typeof t.item_type !== 'string' || typeof t.item_id !== 'number')

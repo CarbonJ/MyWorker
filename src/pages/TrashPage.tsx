@@ -13,6 +13,7 @@ import {
 } from '@/db/trash'
 import { Button } from '@/components/ui/button'
 import { askConfirm } from '@/lib/confirm'
+import { formatDateTime } from '@/lib/dateFormat'
 
 const TYPE_INFO: Record<TrashItemType, { label: string; icon: typeof Trash2 }> = {
   project: { label: 'Project', icon: ENTITY_ICONS.project },
@@ -119,7 +120,7 @@ export default function TrashPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium truncate" title={item.title}>{item.title}</p>
                   <p className="text-xs text-muted-foreground truncate">
-                    {label}{item.detail ? ` · ${item.detail}` : ''} · deleted {parseUtc(item.deletedAt).toLocaleString()}
+                    {label}{item.detail ? ` · ${item.detail}` : ''} · deleted {formatDateTime(parseUtc(item.deletedAt))}
                     {' · '}<span className={left <= 3 ? 'text-amber-700 dark:text-amber-400' : ''}>
                       {left === 0 ? 'removed at next start' : `${left} day${left === 1 ? '' : 's'} left`}
                     </span>

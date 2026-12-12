@@ -25,6 +25,7 @@ import {
   addDays, addMonths, weekDays, weeksBetweenMonths, parseLocalDate, displayDate,
   computeBaseline, rateDay, levelRanges, loadNormalLoadSetting, type LoadLevel,
 } from '@/lib/calendarLoad'
+import { weekdayNames } from '@/lib/week'
 
 type View = 'week' | 'month'
 const VIEW_KEY = 'myworker:calendar-view'
@@ -48,7 +49,6 @@ const LEVEL_STYLE: Record<LoadLevel, { cell: string; badge: string; swatch: stri
   unrated:    { cell: '', badge: 'bg-muted text-foreground', swatch: '', label: '' },
 }
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 // The month view is one continuous run of weeks. It starts this many months
 // either side of today and grows by EXTEND_MONTHS whenever a scroll gets
@@ -472,7 +472,7 @@ export default function CalendarPage() {
       {/* Weekday header */}
       <div className="shrink-0 grid border-b text-xs text-muted-foreground"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {WEEKDAYS.slice(0, columns).map(d => (
+        {(businessDays ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'] : weekdayNames()).map(d => (
           <div key={d} className="px-2 py-1">{d}{businessDays && d === 'Fri' ? ' (+ weekend)' : ''}</div>
         ))}
       </div>

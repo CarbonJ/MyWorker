@@ -15,15 +15,13 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useSearch } from '@/contexts/SearchContext'
 import { useNavigate } from 'react-router-dom'
-import { toLocalDateString } from '@/lib/utils'
+import { fmtTimestampTime, toLocalDateString } from '@/lib/utils'
+import { startOfWeek } from '@/lib/week'
 
 // ── date helpers ─────────────────────────────────────────────────────────────
 
 function getWeekStart(ref: Date): Date {
-  const d = new Date(ref)
-  const day = d.getDay() // 0=Sun
-  d.setDate(d.getDate() - (day === 0 ? 6 : day - 1))
-  return d
+  return startOfWeek(ref)
 }
 
 function addDays(date: Date, n: number): Date {
@@ -53,8 +51,7 @@ function formatEntryDate(createdAt: string): string {
 }
 
 function formatEntryTime(createdAt: string): string {
-  const d = new Date(createdAt.replace(' ', 'T').replace(/([^Z])$/, '$1Z'))
-  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return fmtTimestampTime(createdAt)
 }
 
 // ── markdown → plain text for clipboard ──────────────────────────────────────

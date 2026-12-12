@@ -96,6 +96,23 @@ export async function setHomeNotebookPage(id: number): Promise<void> {
   await run(`UPDATE notebook_pages SET is_home = (id = ?) WHERE is_home = 1 OR id = ?`, [id, id])
 }
 
+/** What a template page starts: each day's Journal entry, or a new notebook page. */
+export type TemplateRole = 'journal' | 'page'
+
+/** The page chosen as the template for `role` (Settings → Editor), or null. */
+export async function getTemplatePage(role: TemplateRole): Promise<NotebookPage | null> {
+  const rows = await query(`SELECT * FROM notebook_pages WHERE template_for = ? LIMIT 1`, [role])
+  return rows.length > 0 ? rowToPage(rows[0]) : null
+}
+
+/** Makes this page (or none) the template for `role`, clearing it from any other page. Does not touch updated_at. */
+export async function setTemplatePage(role: TemplateRole, id: number | null): Promise<void> {
+  await run(
+    `UPDATE notebook_pages SET template_for = CASE WHEN id = ? THEN ? ELSE '' END WHERE template_for = ? OR id = ?`,
+    [id ?? -1, role, role, id ?? -1],
+  )
+}
+
 /** Moves the page to the Trash. Pasted image files are left in place — see the unused-image cleanup in assets.ts. */
 export async function deleteNotebookPage(id: number): Promise<void> {
   await moveToTrash('note', id)

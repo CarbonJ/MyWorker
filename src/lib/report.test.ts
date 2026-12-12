@@ -120,6 +120,16 @@ describe('buildReportMarkdown', () => {
       data: data([project({ id: 1, workItem: 'A', latestStatus: 'Blocked on **legal**' })]) })
     expect(md).toContain('**Status:** Blocked on **legal**')
   })
+
+  it('puts the opening text after the date and the closing text last', () => {
+    const md = buildReportMarkdown({ title: 'R', date: '2026-12-10', fields: ['status'], filters: NO_FILTERS, comments: {},
+      intro: '  Hi team,\nhere is the week.  ', outro: 'Thanks', data: data([project({ id: 1, workItem: 'A', latestStatus: 'Fine' })]) })
+    const parts = md.trim().split('\n\n')
+    expect(parts[2]).toBe('Hi team,\nhere is the week.')
+    expect(parts[parts.length - 1]).toBe('Thanks')
+    expect(buildReportMarkdown({ title: 'R', date: '2026-12-10', fields: [], filters: NO_FILTERS, comments: {}, intro: '  ', data: data([]) }))
+      .not.toContain('\n\n\n')
+  })
 })
 
 describe('stored presets', () => {

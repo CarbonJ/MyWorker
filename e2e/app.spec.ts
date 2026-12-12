@@ -295,3 +295,43 @@ test('settings: sections, theme, date format, Dashboard rules and the problem lo
   // Never part of the data file's preferences
   expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('myworker:') && k.includes('issue')))).toEqual([])
 })
+
+test('a Journal template starts the day unsaved, #tags search exactly, and General settings apply', async ({ page }) => {
+  await startFresh(page)
+
+  // A notebook page to use as the template
+  await page.goto('/notebook?new=1')
+  await page.getByPlaceholder('Untitled').fill('Daily template')
+  await page.locator('#notebook-body').click()
+  await page.keyboard.type('Meetings for the day #standup')
+  await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.notebookPages?.[0]?.body ?? '')
+    .toContain('#standup')
+
+  // Chosen in Settings → Editor; saved with the data
+  await page.goto('/settings?section=editor')
+  await page.getByLabel('Journal', { exact: true }).selectOption({ label: 'Daily template' })
+  await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.notebookPages?.[0]?.template_for).toBe('journal')
+
+  // Today's empty Journal shows it, but nothing is saved until something is typed
+  await page.goto('/digest')
+  await expect(journal(page)).toContainText('Meetings for the day')
+  expect((await readFolderJson(page, 'myworker-data.json'))?.journalEntries ?? []).toEqual([])
+
+  // #standup finds the tagged page; the word "standup" alone is not needed
+  await page.goto('/search?q=%23standup')
+  await expect(page.getByText('Daily template').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '#standup' }).first()).toBeVisible()
+  await page.goto('/search?q=%23nothing-here')
+  await expect(page.getByText('Daily template')).toHaveCount(0)
+
+  // General: text size and week start
+  await page.goto('/settings?section=general')
+  await page.getByRole('radiogroup', { name: 'Text size' }).getByRole('radio', { name: 'Large' }).click()
+  expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe('112.5%')
+  await page.reload()
+  expect(await page.evaluate(() => document.documentElement.style.fontSize)).toBe('112.5%')
+  await page.getByRole('radiogroup', { name: 'Week starts on' }).getByRole('radio', { name: 'Sunday' }).click()
+  expect(await page.evaluate(() => localStorage.getItem('myworker:week-start'))).toBe('sunday')
+  await page.getByRole('radiogroup', { name: 'Time format' }).getByRole('radio', { name: '24-hour' }).click()
+  expect(await page.evaluate(() => localStorage.getItem('myworker:time-format'))).toBe('24h')
+})

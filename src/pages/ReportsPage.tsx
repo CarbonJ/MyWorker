@@ -250,10 +250,12 @@ function DraftReport({ report, data, onChanged, onFinished, onDeleted }: {
   const [comments, setComments] = useState<Record<string, string>>(() => {
     try { return JSON.parse(report.comments) ?? {} } catch { return {} }
   })
+  const [intro, setIntro] = useState(report.intro)
+  const [outro, setOutro] = useState(report.outro)
   const fields = useMemo(() => parseFields(report.fields), [report.fields])
   const filters = useMemo(() => parseFilters(report.filters), [report.filters])
   const groups = groupByArea(reportProjects(data.projects, filters), data)
-  const markdown = buildReportMarkdown({ title, date, fields, filters, comments, data })
+  const markdown = buildReportMarkdown({ title, date, fields, filters, comments, data, intro, outro })
 
   // Comments save shortly after typing stops, and before leaving or finishing
   const pending = useRef<Record<string, string> | null>(null)
@@ -279,12 +281,13 @@ function DraftReport({ report, data, onChanged, onFinished, onDeleted }: {
     timer.current = setTimeout(() => { flush().catch(saveFailed) }, SAVE_DELAY)
   }
 
-  const saveHeader = (changes: { title?: string; reportDate?: string }) =>
+  const saveHeader = (changes: { title?: string; reportDate?: string; intro?: string; outro?: string }) =>
     updateDraftReport(report.id, changes).then(onChanged).catch(saveFailed)
 
   const finish = async () => {
     try {
       await flush()
+      await updateDraftReport(report.id, { intro, outro })
       await finalizeReport(report.id, markdown)
       const r = await getReport(report.id)
       if (r) onFinished(r)
@@ -317,6 +320,12 @@ function DraftReport({ report, data, onChanged, onFinished, onDeleted }: {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-5 min-w-0">
+          <div className="space-y-1">
+            <label className="text-sm font-medium block" htmlFor="report-intro">Opening text</label>
+            <Textarea id="report-intro" rows={2} placeholder="Above the projects (left out when empty)"
+              value={intro} onChange={e => setIntro(e.target.value)}
+              onBlur={() => intro !== report.intro && saveHeader({ intro })} />
+          </div>
           {!fields.includes('comments') && (
             <p className="text-sm text-muted-foreground">This preset has no Comments field, so there is nothing to fill in.</p>
           )}
@@ -333,6 +342,12 @@ function DraftReport({ report, data, onChanged, onFinished, onDeleted }: {
               ))}
             </section>
           ))}
+          <div className="space-y-1">
+            <label className="text-sm font-medium block" htmlFor="report-outro">Closing text</label>
+            <Textarea id="report-outro" rows={2} placeholder="Below the projects (left out when empty)"
+              value={outro} onChange={e => setOutro(e.target.value)}
+              onBlur={() => outro !== report.outro && saveHeader({ outro })} />
+          </div>
         </div>
         <div className="min-w-0 space-y-1.5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Preview</h2>

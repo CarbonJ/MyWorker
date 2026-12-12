@@ -1,7 +1,54 @@
 import { useEffect, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MarkdownContent } from '@/components/MarkdownContent'
-import { SectionHeader } from '@/components/settings/SettingsParts'
+import { Choice, Group, SectionHeader } from '@/components/settings/SettingsParts'
+import { PROSE_FONT_KEY, PROSE_WIDTH_KEY, setProseFont, setProseWidth } from '@/lib/editorDisplay'
+import { getAllNotebookPages, getTemplatePage, setTemplatePage, type TemplateRole } from '@/db/notebook'
+import { useDataLoader } from '@/hooks/useDataLoader'
+import { toast } from 'sonner'
+import { useNavigate } from 'react-router-dom'
+
+const TEMPLATE_ROLES: { role: TemplateRole; label: string; hint: string }[] = [
+  { role: 'journal', label: 'Journal', hint: 'Each Daily Digest Journal entry from today on starts with this page’s text. It is saved only when you type.' },
+  { role: 'page', label: 'New notebook page', hint: 'New notebook pages start with this page’s text.' },
+]
+
+/** Notebook pages chosen as templates; saved in the data file, so they follow you to other devices. */
+function TemplatesGroup() {
+  const navigate = useNavigate()
+  const { data, reload } = useDataLoader(async () => {
+    const [pages, journal, page] = await Promise.all([getAllNotebookPages(), getTemplatePage('journal'), getTemplatePage('page')])
+    return { pages: [...pages].sort((a, b) => a.title.localeCompare(b.title)), chosen: { journal: journal?.id ?? null, page: page?.id ?? null } }
+  }, 'Couldn\'t load the templates')
+
+  const choose = (role: TemplateRole, value: string) => {
+    setTemplatePage(role, value ? Number(value) : null).then(reload, err => {
+      console.error('[MyWorker] Could not set the template', err)
+      toast.error('Couldn\'t set the template')
+    })
+  }
+
+  return (
+    <Group title="Templates" hint={<>Write a template as an ordinary notebook page, then choose it here. One page per template. Saved with your data, so every device uses it. <button type="button" className="text-blue-600 dark:text-blue-400 hover:underline" onClick={() => navigate('/notebook?new=1')}>New page…</button></>}>
+      {TEMPLATE_ROLES.map(({ role, label, hint }) => (
+        <div key={role} className="space-y-1">
+          <label className="text-sm font-medium block" htmlFor={`template-${role}`}>{label}</label>
+          <select
+            id={`template-${role}`}
+            className="h-8 w-full max-w-sm rounded-md border border-input bg-background px-2 text-sm"
+            value={data?.chosen[role] ?? ''}
+            onChange={e => choose(role, e.target.value)}
+            disabled={!data}
+          >
+            <option value="">None</option>
+            {data?.pages.map(p => <option key={p.id} value={p.id}>{p.title || 'Untitled'}</option>)}
+          </select>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+      ))}
+    </Group>
+  )
+}
 
 export function EditorSection() {
   const [proseSpacing, setProseSpacing] = useState(
@@ -43,6 +90,9 @@ export function EditorSection() {
     document.documentElement.classList.toggle('no-bq-quotes', !blockquoteQuotes)
   }, [blockquoteQuotes])
 
+  const [proseFont, setProseFontState] = useState(() => localStorage.getItem(PROSE_FONT_KEY) ?? 'sans')
+  const [proseWidth, setProseWidthState] = useState(() => localStorage.getItem(PROSE_WIDTH_KEY) ?? 'full')
+
   return (
     <div className="space-y-6 max-w-2xl">
       <SectionHeader title="Editor">
@@ -50,6 +100,21 @@ export function EditorSection() {
         The Markdown guide is under Help &amp; About.
       </SectionHeader>
       <div className="space-y-5">
+        <TemplatesGroup />
+
+        <Group title="Font" hint="The typeface of notes, descriptions and the editor. Code stays monospace.">
+          <Choice label="Font" value={proseFont} onChange={f => { setProseFont(f); setProseFontState(f) }}
+            options={[['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']] as const} />
+          <div className="border rounded-md p-3 bg-muted/20">
+            <MarkdownContent>{'The quick brown fox jumps over the lazy dog.'}</MarkdownContent>
+          </div>
+        </Group>
+
+        <Group title="Width" hint="Readable keeps long lines to about 75 characters in wide panes, such as the Notebook and Journal. Full uses the whole pane.">
+          <Choice label="Width" value={proseWidth} onChange={w => { setProseWidth(w); setProseWidthState(w) }}
+            options={[['full', 'Full'], ['readable', 'Readable']] as const} />
+        </Group>
+
         {/* Paragraph spacing */}
         <div className="space-y-1.5">
           <label className="text-sm font-medium">Paragraph spacing</label>

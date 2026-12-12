@@ -25,6 +25,8 @@ describe('weekly update', () => {
     expect(weekStart('2026-12-07')).toBe('2026-12-07') // Monday
     expect(weekStart('2026-12-13')).toBe('2026-12-07') // Sunday
     expect(weekStart('2026-12-01')).toBe('2026-11-30')
+    expect(weekStart('2026-12-13', 0)).toBe('2026-12-13') // Sunday start
+    expect(weekStart('2026-12-12', 0)).toBe('2026-12-06')
   })
 
   it('is due once a week for flagged, active projects', () => {

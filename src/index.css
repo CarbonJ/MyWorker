@@ -163,6 +163,8 @@
   --prose-p-spacing: 1em;
   --prose-li-spacing: 0.1em;
   --prose-base-size: 0.875rem;
+  --prose-font: inherit;
+  --prose-max-width: none;
 }
 .prose p {
   margin-top: var(--prose-p-spacing);
@@ -170,7 +172,7 @@
 }
 /* Configurable base font size for markdown fields (editor + read-only renderer).
    .prose.prose-sm specificity (0,2,0) beats the prose-sm utility's own font-size. */
-.prose.prose-sm { font-size: var(--prose-base-size); }
+.prose.prose-sm { font-size: var(--prose-base-size); font-family: var(--prose-font); max-width: var(--prose-max-width); }
 /* Optional code-block line wrapping (Settings → Markdown → Code block wrapping) */
 .code-wrap .prose pre { white-space: pre-wrap; word-break: break-word; }
 /* Optional removal of blockquote quotation marks (typography plugin default) */

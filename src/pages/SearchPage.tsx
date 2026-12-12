@@ -5,11 +5,13 @@ import { ENTITY_ICONS } from '@/lib/icons'
 import { Input } from '@/components/ui/input'
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { searchEnriched } from '@/db/search'
-import { parseSearchQuery, SNIPPET_MARK_START, SNIPPET_MARK_END } from '@/lib/searchQuery'
+import { parseSearchQuery, splitTagTerms, SNIPPET_MARK_START, SNIPPET_MARK_END } from '@/lib/searchQuery'
+import { normalizeTagName, tagKey, tagLabel } from '@/lib/tags'
 import { dotClass, RAG_COLOR } from '@/lib/colors'
 import { RagBadge } from '@/components/RagBadge'
 import type { EnrichedSearchResult, SearchSourceType } from '@/db/search'
 import type { RagStatus } from '@/types'
+import { fmtTimestamp } from '@/lib/utils'
 
 const TASK_STATUS_LABEL: Record<string, string> = {
   open:        'Open',
@@ -18,11 +20,7 @@ const TASK_STATUS_LABEL: Record<string, string> = {
 }
 
 function formatTs(ts: string): string {
-  try {
-    return new Date(ts.replace(' ', 'T').replace(/([^Z])$/, '$1Z')).toLocaleString()
-  } catch {
-    return ts
-  }
+  return fmtTimestamp(ts)
 }
 
 // Render a plain-text snippet from FTS5 snippet(). Matched terms are wrapped
@@ -48,6 +46,28 @@ function Snippet({ text }: { text: string }) {
   return (
     <span className="text-xs text-muted-foreground leading-relaxed">
       {nodes}
+    </span>
+  )
+}
+
+/** The record's tags; clicking one narrows the search to it. Spans, as the row itself is a link or button. */
+function TagChips({ tags, onPick }: { tags: string[]; onPick: (tag: string) => void }) {
+  if (tags.length === 0) return null
+  return (
+    <span className="flex flex-wrap gap-1 pt-0.5">
+      {tags.map(t => (
+        <span
+          key={t}
+          role="button"
+          tabIndex={0}
+          title={`Only results tagged #${tagLabel(t)}`}
+          onClick={e => { e.preventDefault(); e.stopPropagation(); onPick(t) }}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onPick(t) } }}
+          className="text-[11px] rounded bg-muted px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+        >
+          #{tagLabel(t)}
+        </span>
+      ))}
     </span>
   )
 }
@@ -101,8 +121,8 @@ export default function SearchPage() {
   const runSearch = useCallback(async () => {
     const q = query.trim()
     if (!q) { setResults([]); return }
-    const { include } = parseSearchQuery(q)
-    if (include.length === 0) { setResults([]); return }
+    const { text, tags } = splitTagTerms(q)
+    if (parseSearchQuery(text).include.length === 0 && tags.length === 0) { setResults([]); return }
 
     const types: SearchSourceType[] | undefined =
       scope === 'all' ? undefined : [scope]
@@ -120,6 +140,14 @@ export default function SearchPage() {
   }, [query, scope])
 
   useEffect(() => { runSearch() }, [runSearch])
+
+  // A tag chip adds `#tag` to the search (once)
+  const addTag = (tag: string) => {
+    const already = splitTagTerms(input).tags.includes(tagKey(tag))
+    const next = already ? input : `${input.trim()} #${normalizeTagName(tag)}`.trim()
+    setInput(next)
+    setQuery(next)
+  }
 
   const projects  = results.filter(r => r.sourceType === 'project')
   const tasks     = results.filter(r =>
@@ -166,6 +194,7 @@ export default function SearchPage() {
               <div className="min-w-0 flex-1 space-y-0.5">
                 <span className="text-sm font-medium group-hover:text-primary transition-colors block">{titleOf(r)}</span>
                 <Snippet text={r.snippet} />
+                <TagChips tags={r.tags} onPick={addTag} />
               </div>
             </button>
           ))}
@@ -212,6 +241,10 @@ export default function SearchPage() {
           Exclude with NOT: <code className="bg-muted px-1 rounded">dog bowl NOT cat</code>
           {' '}or{' '}
           <code className="bg-muted px-1 rounded">dog bowl -cat</code>
+          {' '}·{' '}
+          Exact tag: <code className="bg-muted px-1 rounded">#audit vendor</code>
+          {' '}or leave one out with{' '}
+          <code className="bg-muted px-1 rounded">-#draft</code>
         </p>
         {/* Source scope + task-status filter */}
         <div className="flex items-center gap-2 flex-wrap">
@@ -295,6 +328,7 @@ export default function SearchPage() {
                             )}
                           </div>
                           <Snippet text={r.snippet} />
+                          <TagChips tags={r.tags} onPick={addTag} />
                         </div>
                       </Link>
                     ))}
@@ -338,6 +372,7 @@ export default function SearchPage() {
                             <p className="text-xs text-muted-foreground">in {r.projectName}</p>
                           )}
                           <Snippet text={r.snippet} />
+                          <TagChips tags={r.tags} onPick={addTag} />
                         </div>
                       </Link>
                     ))}
@@ -378,6 +413,7 @@ export default function SearchPage() {
                             )}
                           </div>
                           <Snippet text={r.snippet} />
+                          <TagChips tags={r.tags} onPick={addTag} />
                         </div>
                       </Link>
                     ))}
@@ -412,6 +448,7 @@ export default function SearchPage() {
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <span className="text-sm font-medium group-hover:text-primary transition-colors block">{r.title || 'Untitled'}</span>
                           <Snippet text={r.snippet} />
+                          <TagChips tags={r.tags} onPick={addTag} />
                         </div>
                       </button>
                     ))}

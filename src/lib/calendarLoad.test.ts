@@ -24,6 +24,17 @@ describe('calendar dates', () => {
     expect(weekStart('2026-11-16')).toBe('2026-11-16') // Monday
   })
 
+  it('weeks can start on Sunday', () => {
+    expect(weekStart('2026-11-14', 0)).toBe('2026-11-08') // Saturday
+    expect(weekStart('2026-11-15', 0)).toBe('2026-11-15') // Sunday
+    expect(weekDays('2026-11-18', false, 0)[0]).toBe('2026-11-15')
+    expect(weekDays('2026-11-18', true, 0)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'])
+    const all = monthGridDays(2026, 10, false, 0) // November 2026 starts on a Sunday
+    expect(all[0]).toBe('2026-11-01')
+    expect(all.length % 7).toBe(0)
+    expect(weeksBetweenMonths('2026-11', '2026-11', false, 0)[0][0]).toBe('2026-11-01')
+  })
+
   it('business weeks have no weekend', () => {
     expect(weekDays('2026-11-18', true)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'])
     expect(weekDays('2026-11-18', false)).toHaveLength(7)

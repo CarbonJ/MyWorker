@@ -24,6 +24,8 @@ import { initDb, setUserFolderHandle, checkFolderSync, resolveFolderConflict, re
 import { rebuildAllLinks } from '@/db/notebook'
 import { importLegacyJournal } from '@/db/journal'
 import { purgeExpiredTrash } from '@/db/trash'
+import { expireOldDrafts } from '@/db/reports'
+import { localToday } from '@/lib/utils'
 import { withTimeout, StepTimeoutError, DEFAULT_TIMEOUT_MS } from '@/lib/withTimeout'
 import { askConfirm } from '@/lib/confirm'
 import { getAppName } from '@/lib/appName'
@@ -173,6 +175,9 @@ export function DbProvider({ children }: { children: ReactNode }) {
     // Drop trash items past their restore window
     await run('Tidying the Trash', () => purgeExpiredTrash(), STARTUP_TASKS_TIMEOUT_MS)
       .catch(err => console.warn('[db] purgeExpiredTrash:', err))
+    // Old report drafts go to the Trash when Settings → Reports asks for it
+    await run('Tidying report drafts', () => expireOldDrafts(localToday()), STARTUP_TASKS_TIMEOUT_MS)
+      .catch(err => console.warn('[MyWorker] Could not move old report drafts to the Trash:', err))
     // Re-index notebook backlinks on every startup — fast and idempotent,
     // ensures stale link data from earlier bugs is corrected before any page renders.
     rebuildAllLinks().catch(err => console.warn('[db] rebuildAllLinks:', err))

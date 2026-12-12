@@ -7,6 +7,7 @@ import { PALETTE_ACTIONS, PALETTE_SCREENS } from '@/components/paletteItems'
 import { query, getFolderSaveStatus, getStorageFolder, isStoragePersisted, listSnapshots, FOLDER_SAVE_EVENT } from '@/db'
 import { getLastMirrorResult } from '@/db/markdownMirror'
 import { clearIssues, getIssues, ISSUES_EVENT, MAX_ISSUES, type Issue } from '@/lib/issueLog'
+import { formatDateTime, formatTime } from '@/lib/dateFormat'
 
 const kbd = 'inline-flex h-5 items-center rounded border border-border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground'
 
@@ -48,8 +49,7 @@ function useAbout(): About | null {
 }
 
 function issueTime(at: string): string {
-  const d = new Date(at)
-  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+  return formatDateTime(new Date(at))
 }
 
 export function HelpSection() {
@@ -73,7 +73,7 @@ export function HelpSection() {
     ['Browser', navigator.userAgent],
     ['Records', about?.records ?? '…'],
     ['Browser storage', `${persisted === true ? 'protected' : persisted === false ? 'not protected (the browser may clear it when disk space runs low)' : 'unknown'}; ${about?.storageUsed ?? '…'}`],
-    ['Folder', folder ? `${folder.name || 'chosen'}${folderSave.error ? ` — last save failed: ${folderSave.error}` : folderSave.lastSavedAt ? ` — last saved ${new Date(folderSave.lastSavedAt).toLocaleTimeString()}` : ' — not saved yet this session'}` : 'none chosen'],
+    ['Folder', folder ? `${folder.name || 'chosen'}${folderSave.error ? ` — last save failed: ${folderSave.error}` : folderSave.lastSavedAt ? ` — last saved ${formatTime(new Date(folderSave.lastSavedAt))}` : ' — not saved yet this session'}` : 'none chosen'],
     ['Daily snapshots', about?.snapshots ?? '…'],
     ['Markdown copy', mirror ? `${mirror.date}, ${mirror.files} files${mirror.failed ? `, ${mirror.failed} failed` : ''}` : 'not written yet'],
   ]

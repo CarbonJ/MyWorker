@@ -3,9 +3,17 @@ import type { SQLiteCompatibleType } from './index'
 import {
   parseSearchQuery,
   buildFtsMatchExpr,
+  splitTagTerms,
+  markTags,
   SNIPPET_MARK_START,
   SNIPPET_MARK_END,
 } from '@/lib/searchQuery'
+import { getTaggedRecords, type TagSourceType } from './tags'
+
+/** The Tags screen's record types under their search names. */
+const SEARCH_TYPE: Record<TagSourceType, SearchSourceType> = {
+  project: 'project', task: 'task', worklog: 'work_log', note: 'notebook', contact: 'contact', journal: 'journal',
+}
 
 export type SearchSourceType = 'project' | 'task' | 'work_log' | 'notebook' | 'contact' | 'journal' | 'report'
 
@@ -25,6 +33,8 @@ export interface EnrichedSearchResult extends SearchResult {
   areaLabel?: string
   taskStatus?: string
   entryCreatedAt?: string
+  /** Tags the record carries (display names). */
+  tags: string[]
 }
 
 /**
@@ -109,39 +119,62 @@ export async function searchEnriched(
   const trimmed = rawQuery.trim()
   if (!trimmed) return []
 
-  const parsed = parseSearchQuery(trimmed)
-  const matchExpr = buildFtsMatchExpr(parsed)
-  if (!matchExpr) return []
+  // `#tag` terms match exact tags (as on the Tags screen); the rest are words
+  const { text, tags, excludeTags } = splitTagTerms(trimmed)
+  const matchExpr = buildFtsMatchExpr(parseSearchQuery(text))
+  if (!matchExpr && tags.length === 0) return []
 
-  let sql = `
-    SELECT
-      source_type,
-      source_id,
-      project_id,
-      snippet(fts_index, 0, '${SNIPPET_MARK_START}', '${SNIPPET_MARK_END}', '...', 16) AS snippet,
-      rank
-    FROM fts_index
-    WHERE fts_index MATCH ?
-  `
-  const params: SQLiteCompatibleType[] = [matchExpr]
-
-  if (sourceTypes && sourceTypes.length > 0) {
-    sql += ` AND source_type IN (${sourceTypes.map(() => '?').join(', ')})`
-    params.push(...sourceTypes)
+  const tagged = new Map<string, { keys: Set<string>; names: string[]; snippet: string | null; date: string; projectId: number }>()
+  for (const rec of (await getTaggedRecords()).values()) {
+    tagged.set(`${SEARCH_TYPE[rec.ref.sourceType]}:${rec.ref.id}`, {
+      keys: rec.keys, names: rec.names, snippet: rec.ref.snippet, date: rec.ref.date, projectId: rec.ref.projectId ?? 0,
+    })
+  }
+  const passesTags = (key: string) => {
+    const keys = tagged.get(key)?.keys
+    return tags.every(t => keys?.has(t)) && !excludeTags.some(t => keys?.has(t))
   }
 
-  sql += ' ORDER BY rank LIMIT 200'
+  let results: SearchResult[]
+  if (matchExpr) {
+    let sql = `
+      SELECT
+        source_type,
+        source_id,
+        project_id,
+        snippet(fts_index, 0, '${SNIPPET_MARK_START}', '${SNIPPET_MARK_END}', '...', 16) AS snippet,
+        rank
+      FROM fts_index
+      WHERE fts_index MATCH ?
+    `
+    const params: SQLiteCompatibleType[] = [matchExpr]
 
-  const rows = await query(sql, params)
-  if (rows.length === 0) return []
+    if (sourceTypes && sourceTypes.length > 0) {
+      sql += ` AND source_type IN (${sourceTypes.map(() => '?').join(', ')})`
+      params.push(...sourceTypes)
+    }
 
-  const results: SearchResult[] = rows.map(row => ({
-    sourceType: row.source_type as SearchSourceType,
-    sourceId: row.source_id as number,
-    projectId: row.project_id as number,
-    snippet: row.snippet as string,
-    rank: row.rank as number,
-  }))
+    sql += ' ORDER BY rank LIMIT 200'
+
+    results = (await query(sql, params)).map(row => ({
+      sourceType: row.source_type as SearchSourceType,
+      sourceId: row.source_id as number,
+      projectId: row.project_id as number,
+      snippet: row.snippet as string,
+      rank: row.rank as number,
+    })).filter(r => passesTags(`${r.sourceType}:${r.sourceId}`))
+  } else {
+    // Tags only: every record carrying them, most recent first
+    results = [...tagged.entries()]
+      .filter(([key]) => passesTags(key) && (!sourceTypes?.length || sourceTypes.includes(key.split(':')[0] as SearchSourceType)))
+      .sort((a, b) => b[1].date.localeCompare(a[1].date))
+      .slice(0, 200)
+      .map(([key, rec], i) => {
+        const [type, id] = key.split(':')
+        return { sourceType: type as SearchSourceType, sourceId: Number(id), projectId: rec.projectId, snippet: markTags(rec.snippet ?? '', tags), rank: i }
+      })
+  }
+  if (results.length === 0) return []
 
   // Bulk-fetch display metadata for all result rows
   const projectIds = [...new Set(
@@ -223,7 +256,9 @@ export async function searchEnriched(
     nbRows.forEach(r => notebookMap.set(r.id as number, r.title as string))
   }
 
-  return results.map(r => {
+  return results.map(r => ({ ...enrich(r), tags: tagged.get(`${r.sourceType}:${r.sourceId}`)?.names ?? [] }))
+
+  function enrich(r: SearchResult): Omit<EnrichedSearchResult, 'tags'> {
     const proj = projectMap.get(r.projectId)
     const projectName = (proj?.work_item as string) ?? ''
 
@@ -270,7 +305,7 @@ export async function searchEnriched(
       projectName,
       entryCreatedAt: (wl?.created_at as string) ?? undefined,
     }
-  })
+  }
 }
 
 // Query parsing lives in @/lib/searchQuery (pure, unit-tested).

@@ -70,20 +70,21 @@ async function fillWithData(run: Run) {
     (1, 1, 'Exposure avoided', '$', 1200000.5, '2026-12-08', 'Per finance', 1, '2026-12-08 09:31:00')`)
   await run(`INSERT INTO contacts (id, name, role, group_name, notes, tags, whos_who, created_at, updated_at) VALUES
     (1, 'Ana Silva', 'Legal counsel', 'Legal', 'Prefers email', '["legal"]', 'Signs off DPAs', '2026-01-01 08:00:00', '2026-11-01 08:00:00')`)
-  await run(`INSERT INTO notebook_pages (id, title, body, starred, is_home, created_at, updated_at) VALUES
-    (1, 'Ideas', '# Heading\n\n\u00A0\n\n| a | b |\n| --- | --- |\n| **1** | \`2\` |\n\nEmoji 🚀 and [[Vendor risk refresh]]', 1, 1,
+  await run(`INSERT INTO notebook_pages (id, title, body, starred, is_home, template_for, created_at, updated_at) VALUES
+    (1, 'Ideas', '# Heading\n\n\u00A0\n\n| a | b |\n| --- | --- |\n| **1** | \`2\` |\n\nEmoji 🚀 and [[Vendor risk refresh]]', 1, 1, 'journal',
       '2026-02-01 08:00:00', '2026-12-01 08:00:00')`)
   await run(`INSERT INTO saved_views (id, page, name, data, created_at) VALUES
     (1, 'prime', 'Red only', '{"rag":["Red"]}', '2026-05-01 08:00:00')`)
   await run(`INSERT INTO journal_entries (id, entry_date, body, created_at, updated_at) VALUES
     (1, '2026-12-08', 'Standup with [[Ana Silva]]\\\n\u00A0', '2026-12-08 08:00:00', '2026-12-08 18:00:00')`)
-  await run(`INSERT INTO report_presets (id, name, fields, filters, sort_order, created_at, updated_at) VALUES
+  await run(`INSERT INTO report_presets (id, name, fields, filters, sort_order, intro, outro, created_at, updated_at) VALUES
     (1, 'Weekly to management', '["outcome","value","status","comments"]', '{"areas":[2],"excludedRag":["Green"]}', 1,
+      'Hi team, **this week**:', 'Thanks,\nJ',
       '2026-12-01 08:00:00', '2026-12-02 08:00:00')`)
-  await run(`INSERT INTO reports (id, title, report_date, preset_id, fields, filters, comments, body, finalized_at,
+  await run(`INSERT INTO reports (id, title, report_date, preset_id, fields, filters, comments, intro, outro, body, finalized_at,
       created_at, updated_at) VALUES
     (1, 'Weekly to management', '2026-12-04', 1, '["outcome","value","status","comments"]', '{"areas":[2]}',
-      '{"1":"Legal sign-off **Friday**"}', '# Weekly to management\n\n### Vendor risk refresh\n\n**Status:** *On track*',
+      '{"1":"Legal sign-off **Friday**"}', 'Hi team:', 'Thanks', '# Weekly to management\n\n### Vendor risk refresh\n\n**Status:** *On track*',
       '2026-12-04 16:00:00', '2026-12-04 09:00:00', '2026-12-04 16:00:00')`)
   await run(`INSERT INTO trash (id, item_type, item_id, title, payload, deleted_at) VALUES
     (1, 'contact', 7, 'Old contact', '{"contact":{"id":7,"name":"Old contact"}}', '2026-12-05 08:00:00')`)

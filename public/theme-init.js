@@ -11,3 +11,10 @@ try {
   var appName = (localStorage.getItem('myworker:app-name') || '').trim()
   if (appName) document.title = appName
 } catch (e) { /* storage blocked */ }
+
+// Text size chosen in Settings (src/lib/textSize.ts)
+try {
+  var textSize = localStorage.getItem('myworker:text-size')
+  if (textSize === 'small') document.documentElement.style.fontSize = '87.5%'
+  else if (textSize === 'large') document.documentElement.style.fontSize = '112.5%'
+} catch (e) { /* storage blocked */ }

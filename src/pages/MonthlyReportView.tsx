@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useSearch } from '@/contexts/SearchContext'
 import { useNavigate } from 'react-router-dom'
-import { toLocalDateString } from '@/lib/utils'
+import { fmtTimestampTime, toLocalDateString } from '@/lib/utils'
 
 // ── date helpers ─────────────────────────────────────────────────────────────
 
@@ -41,8 +41,7 @@ function formatEntryDate(createdAt: string): string {
 }
 
 function formatEntryTime(createdAt: string): string {
-  const d = new Date(createdAt.replace(' ', 'T').replace(/([^Z])$/, '$1Z'))
-  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return fmtTimestampTime(createdAt)
 }
 
 // ── markdown → plain text for clipboard ──────────────────────────────────────

@@ -19,6 +19,7 @@
  */
 
 import { toLocalDateString } from './utils'
+import { loadWeekStartDay, startOfWeek, type WeekStartDay } from './week'
 
 export const LIGHT_BELOW = 0.8
 export const BUSY_AT = 1.5
@@ -85,24 +86,23 @@ export function displayDate(iso: string, businessDays: boolean): string {
   return day === 6 ? addDays(iso, -1) : day === 0 ? addDays(iso, -2) : iso
 }
 
-/** Monday of the week containing `iso`. */
-export function weekStart(iso: string): string {
-  const day = parseLocalDate(iso).getDay() // 0 = Sun
-  return addDays(iso, day === 0 ? -6 : 1 - day)
+/** First day (Monday, or Sunday if set) of the week containing `iso`. */
+export function weekStart(iso: string, startDay: WeekStartDay = loadWeekStartDay()): string {
+  return toLocalDateString(startOfWeek(parseLocalDate(iso), startDay))
 }
 
-/** The days of the week containing `iso`: Mon–Fri in business mode, else Mon–Sun. */
-export function weekDays(iso: string, businessDays: boolean): string[] {
-  const start = weekStart(iso)
-  return Array.from({ length: businessDays ? 5 : 7 }, (_, i) => addDays(start, i))
+/** The days of the week containing `iso`: Mon–Fri in business mode, else the whole week. */
+export function weekDays(iso: string, businessDays: boolean, startDay: WeekStartDay = loadWeekStartDay()): string[] {
+  const start = weekStart(iso, startDay)
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => isWorkingDay(d, businessDays))
 }
 
 /** The days shown by a month grid: whole weeks covering the month (Mon–Fri rows in business mode). */
-export function monthGridDays(year: number, month: number, businessDays: boolean): string[] {
+export function monthGridDays(year: number, month: number, businessDays: boolean, startDay: WeekStartDay = loadWeekStartDay()): string[] {
   const first = toLocalDateString(new Date(year, month, 1, 12))
   const last = toLocalDateString(new Date(year, month + 1, 0, 12))
   const days: string[] = []
-  for (let d = weekStart(first); d <= last || parseLocalDate(d).getDay() !== 1; d = addDays(d, 1)) {
+  for (let d = weekStart(first, startDay); d <= last || parseLocalDate(d).getDay() !== startDay; d = addDays(d, 1)) {
     if (isWorkingDay(d, businessDays)) days.push(d)
   }
   return days
@@ -113,12 +113,12 @@ export function monthGridDays(year: number, month: number, businessDays: boolean
  * holding the last day of `to` (months as 'YYYY-MM'), one array of days per
  * week — the rows of the continuously scrolling month view.
  */
-export function weeksBetweenMonths(from: string, to: string, businessDays: boolean): string[][] {
+export function weeksBetweenMonths(from: string, to: string, businessDays: boolean, startDay: WeekStartDay = loadWeekStartDay()): string[][] {
   const [ty, tm] = to.split('-').map(Number)
   const last = toLocalDateString(new Date(ty, tm, 0, 12))
   const weeks: string[][] = []
-  for (let start = weekStart(`${from}-01`); start <= last; start = addDays(start, 7)) {
-    weeks.push(weekDays(start, businessDays))
+  for (let start = weekStart(`${from}-01`, startDay); start <= last; start = addDays(start, 7)) {
+    weeks.push(weekDays(start, businessDays, startDay))
   }
   return weeks
 }

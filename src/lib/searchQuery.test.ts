@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseSearchQuery, buildFtsMatchExpr } from './searchQuery'
+import { splitTagTerms, markTags, SNIPPET_MARK_START as S, SNIPPET_MARK_END as E } from './searchQuery'
 
 describe('parseSearchQuery', () => {
   it('splits words into include terms', () => {
@@ -53,5 +54,28 @@ describe('buildFtsMatchExpr', () => {
 
   it('returns null when there is nothing to include', () => {
     expect(buildFtsMatchExpr({ include: [], exclude: ['cat'] })).toBeNull()
+  })
+})
+
+describe('splitTagTerms', () => {
+  it('takes #tags out as exact tag keys and leaves the words', () => {
+    expect(splitTagTerms('#Audit vendor -draft')).toEqual({ text: 'vendor -draft', tags: ['audit'], excludeTags: [] })
+    expect(splitTagTerms('#risk-committee, #Risk-Committee')).toEqual({ text: '', tags: ['risk-committee'], excludeTags: [] })
+  })
+
+  it('leaves tags out with -#tag or NOT #tag', () => {
+    expect(splitTagTerms('report -#draft NOT #old')).toEqual({ text: 'report', tags: [], excludeTags: ['draft', 'old'] })
+    expect(splitTagTerms('dog NOT cat')).toEqual({ text: 'dog NOT cat', tags: [], excludeTags: [] })
+  })
+
+  it('a lone # is a word, not a tag', () => {
+    expect(splitTagTerms('# heading')).toEqual({ text: '# heading', tags: [], excludeTags: [] })
+  })
+})
+
+describe('markTags', () => {
+  it('highlights only the searched tags, ignoring case', () => {
+    expect(markTags('see #Audit and #other', ['audit'])).toBe(`see ${S}#Audit${E} and #other`)
+    expect(markTags('plain', [])).toBe('plain')
   })
 })

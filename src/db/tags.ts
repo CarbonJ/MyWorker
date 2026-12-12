@@ -154,6 +154,30 @@ export async function getTagUsage(): Promise<TagUsage[]> {
     .sort((a, b) => b.refs.length - a.refs.length || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
+/** One record and every tag it carries (keys for matching, display names for chips). */
+export interface TaggedRecord {
+  ref: TagRef
+  keys: Set<string>
+  names: string[]
+}
+
+/** Every record that carries a tag, keyed `${sourceType}:${id}` — the same scan as the Tags screen. */
+export async function getTaggedRecords(): Promise<Map<string, TaggedRecord>> {
+  const out = new Map<string, TaggedRecord>()
+  for (const usage of await getTagUsage()) {
+    for (const ref of usage.refs) {
+      const key = `${ref.sourceType}:${ref.id}`
+      const rec = out.get(key) ?? { ref, keys: new Set<string>(), names: [] }
+      rec.keys.add(usage.key)
+      rec.names.push(usage.name)
+      // Keep a snippet from any tag's inline use
+      if (!rec.ref.snippet && ref.snippet) rec.ref = ref
+      out.set(key, rec)
+    }
+  }
+  return out
+}
+
 /** All tag names in use (tag fields and inline #tags) in their hyphenated form, sorted — for autocomplete. */
 export async function getKnownTagNames(): Promise<string[]> {
   const seen = new Map<string, string>()

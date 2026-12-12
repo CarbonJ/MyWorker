@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { getJournalEntry, saveJournalEntry } from '@/db/journal'
 import { getWorkLogByDate, type WorkLogEntryWithProject } from '@/db/workLog'
-import { getNotebookPageByTitle, createNotebookPage, getLinkedNotebookEntriesByDateRange, type LinkedNotebookEntry } from '@/db/notebook'
+import { getNotebookPageByTitle, createNotebookPage, getLinkedNotebookEntriesByDateRange, getTemplatePage, type LinkedNotebookEntry } from '@/db/notebook'
 import { getCompletedGeneralTasksByDate, type CompletedAreaTask } from '@/db/tasks'
 import { WikiLinkContent } from '@/components/WikiLinkContent'
 import { MarkdownField } from '@/components/MarkdownField'
@@ -15,7 +15,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ENTITY_ICONS, SCREEN_ICONS } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { ReportRangeTabs } from '@/components/ReportRangeTabs'
-import { toLocalDateString } from '@/lib/utils'
+import { fmtTimestampTime, localToday, toLocalDateString } from '@/lib/utils'
 import { combineStartedCompleted, type CombinedLogLine } from '@/lib/taskActivity'
 import { loadFailed } from '@/lib/loadFailed'
 
@@ -26,8 +26,7 @@ function formatDisplayDate(dateStr: string): string {
 }
 
 function formatTime(ts: string): string {
-  return new Date(ts.replace(' ', 'T').replace(/([^Z])$/, '$1Z'))
-    .toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return fmtTimestampTime(ts)
 }
 
 interface ProjectGroup {
@@ -127,6 +126,9 @@ export default function DailyDigestView() {
     setMeetings('')
     setJournalState('loading')
     getJournalEntry(date)
+      // An empty day from today on starts from the Journal template (Settings → Editor);
+      // it is only saved once something is typed
+      .then(async body => body || date < localToday() ? body : (await getTemplatePage('journal'))?.body ?? '')
       .then(body => { if (live) { setMeetings(body); setJournalState('ready') } })
       .catch(err => {
         console.error('[MyWorker] Couldn\'t load the journal', err)

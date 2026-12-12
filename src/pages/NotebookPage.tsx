@@ -13,7 +13,7 @@ import { BacklinksPanel } from '@/components/BacklinksPanel'
 import {
   getAllNotebookPages, getNotebookPageById, createNotebookPage,
   updateNotebookPage, deleteNotebookPage, rebuildLinks,
-  setNotebookPageStarred,
+  setNotebookPageStarred, getTemplatePage,
 } from '@/db/notebook'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import type { NotebookPage } from '@/types'
@@ -202,6 +202,10 @@ export default function NotebookPage() {
     setSaveStatus('unsaved')
     currentPageId.current = null
     setSearchParams({})
+    // Start from the new-page template (Settings → Editor), unless something was typed already
+    getTemplatePage('page')
+      .then(t => { if (t?.body && currentPageId.current === null) setBody(b => b === '' ? t.body : b) })
+      .catch(err => console.warn('[MyWorker] Could not load the new-page template', err))
   }, [flushSave, setSearchParams])
 
   const toggleStar = async () => {

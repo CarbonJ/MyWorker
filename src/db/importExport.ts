@@ -211,12 +211,13 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     // Restore notebook pages (v2). notebook_links are derived and rebuilt below.
     for (const n of data.notebookPages ?? []) {
       await exec(sqlite, db,
-        `INSERT INTO notebook_pages (id, title, body, starred, is_home, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
+        `INSERT INTO notebook_pages (id, title, body, starred, is_home, template_for, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
         [
           n.id as number, n.title as string, n.body as string,
           (n.starred as number) ?? 0,
           (n.is_home as number) ?? 0,
+          (n.template_for as string | undefined) ?? '',
           (n.created_at as string | null) ?? null,
           (n.updated_at as string | null) ?? null,
         ],
@@ -253,12 +254,13 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     // Restore report presets and reports (3.39.0)
     for (const p of data.reportPresets ?? []) {
       await exec(sqlite, db,
-        `INSERT INTO report_presets (id, name, fields, filters, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
+        `INSERT INTO report_presets (id, name, fields, filters, sort_order, intro, outro, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
         [
           (p.id as number | null) ?? null,
           p.name as string, (p.fields as string) ?? '[]', (p.filters as string) ?? '{}',
           (p.sort_order as number | undefined) ?? 0,
+          (p.intro as string | undefined) ?? '', (p.outro as string | undefined) ?? '',
           (p.created_at as string | null) ?? null,
           (p.updated_at as string | null) ?? null,
         ],
@@ -266,14 +268,16 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     }
     for (const r of data.reports ?? []) {
       await exec(sqlite, db,
-        `INSERT INTO reports (id, title, report_date, preset_id, fields, filters, comments, body, finalized_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
+        `INSERT INTO reports (id, title, report_date, preset_id, fields, filters, comments, intro, outro, body, finalized_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
         [
           (r.id as number | null) ?? null,
           r.title as string, r.report_date as string,
           (r.preset_id as number | null) ?? null,
           (r.fields as string) ?? '[]', (r.filters as string) ?? '{}',
-          (r.comments as string) ?? '{}', (r.body as string) ?? '',
+          (r.comments as string) ?? '{}',
+          (r.intro as string | undefined) ?? '', (r.outro as string | undefined) ?? '',
+          (r.body as string) ?? '',
           (r.finalized_at as string | null) ?? null,
           (r.created_at as string | null) ?? null,
           (r.updated_at as string | null) ?? null,

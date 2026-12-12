@@ -7,7 +7,9 @@ import { Choice, Group, SectionHeader } from '@/components/settings/SettingsPart
 import { TEXT_COLOR_HEX, buttonStyle, workItemStyle } from '@/lib/guiSettings'
 import { DEFAULT_APP_NAME, getAppName, setAppName } from '@/lib/appName'
 import { getThemeMode, setThemeMode, THEME_EVENT, type ThemeMode } from '@/lib/theme'
-import { APP_DATE_FORMAT_KEY, DATE_FORMATS, formatYmd, loadAppDateFormat, type DateFormat } from '@/lib/dateFormat'
+import { APP_DATE_FORMAT_KEY, DATE_FORMATS, TIME_FORMAT_KEY, formatTime, formatYmd, loadAppDateFormat, loadTimeFormat, type DateFormat, type TimeFormat } from '@/lib/dateFormat'
+import { WEEK_START_KEY, loadWeekStartDay, type WeekStartDay } from '@/lib/week'
+import { getTextSize, setTextSize, type TextSize } from '@/lib/textSize'
 import { resetScreenLayouts } from '@/lib/screenLayouts'
 import { askConfirm } from '@/lib/confirm'
 import { localToday } from '@/lib/utils'
@@ -27,6 +29,20 @@ export function GeneralSection() {
     localStorage.setItem(APP_DATE_FORMAT_KEY, f)
     window.dispatchEvent(new Event('myworker:gui-settings-changed'))
   }
+
+  const [timeFormat, setTimeFormat] = useState<TimeFormat>(loadTimeFormat)
+  const changeTimeFormat = (f: TimeFormat) => {
+    setTimeFormat(f)
+    localStorage.setItem(TIME_FORMAT_KEY, f)
+    window.dispatchEvent(new Event('myworker:gui-settings-changed'))
+  }
+  const [weekStart, setWeekStart] = useState<WeekStartDay>(loadWeekStartDay)
+  const changeWeekStart = (d: WeekStartDay) => {
+    setWeekStart(d)
+    localStorage.setItem(WEEK_START_KEY, d === 0 ? 'sunday' : 'monday')
+    window.dispatchEvent(new Event('myworker:gui-settings-changed'))
+  }
+  const [textSize, setTextSizeState] = useState<TextSize>(getTextSize)
 
   const [guiButtonColor,   setGuiButtonColor]   = useState(() => localStorage.getItem('myworker:gui-button-color')         ?? '')
   const [guiButtonOpacity, setGuiButtonOpacity] = useState(() => Number(localStorage.getItem('myworker:gui-button-opacity') ?? '20'))
@@ -83,6 +99,22 @@ export function GeneralSection() {
       <Group title="Date format" hint="Used on every screen. Reports have their own format under Reports.">
         <Choice label="Date format" value={dateFormat} onChange={changeDateFormat} options={DATE_FORMATS} />
         <p className="text-sm">Today: <span className="font-medium tabular-nums">{formatYmd(localToday(), dateFormat)}</span></p>
+      </Group>
+
+      <Group title="Time format" hint="Work log entries, the Daily Digest, Weekly and Monthly reports, the Trash and the problem log.">
+        <Choice label="Time format" value={timeFormat} onChange={changeTimeFormat}
+          options={[['12h', '12-hour'], ['24h', '24-hour']] as const} />
+        <p className="text-sm">Now: <span className="font-medium tabular-nums">{formatTime(new Date(), timeFormat)}</span></p>
+      </Group>
+
+      <Group title="Week starts on" hint="Sets the Calendar's columns, the Weekly report, when a weekly update is due again and the metrics' “this week” change. With business days on, the Calendar still shows Monday to Friday.">
+        <Choice label="Week starts on" value={weekStart} onChange={changeWeekStart}
+          options={[[1, 'Monday'], [0, 'Sunday']] as const} />
+      </Group>
+
+      <Group title="Text size" hint="Scales text and spacing across the app. Note text has its own size under Editor.">
+        <Choice label="Text size" value={textSize} onChange={s => { setTextSize(s); setTextSizeState(s) }}
+          options={[['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] as const} />
       </Group>
 
       {/* Display name */}

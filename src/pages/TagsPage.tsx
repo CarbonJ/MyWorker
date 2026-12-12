@@ -320,6 +320,10 @@ export default function TagsPage() {
                 {selected.refs.length} use{selected.refs.length === 1 ? '' : 's'}
               </span>
               <div className="ml-auto flex items-center gap-2 shrink-0">
+                <Button variant="outline" size="sm" title="Search for words among the records with this tag"
+                  onClick={() => navigate(`/search?q=${encodeURIComponent(`#${normalizeTagName(selected.name)} `)}`)}>
+                  <Search className="h-3.5 w-3.5" /> Search within
+                </Button>
                 <Button variant="outline" size="sm" onClick={openRename} disabled={busy}>
                   <Pencil className="h-3.5 w-3.5" /> Rename / merge
                 </Button>

@@ -9,13 +9,14 @@
  *                                   and status changes since the last update
  *   What happens next?            ← open tasks, in progress first, then by due date
  *
- * A project with weeklyUpdate set is due for one each week (Monday to Sunday)
+ * A project with weeklyUpdate set is due for one each week (Monday to Sunday, or Sunday to Saturday if set)
  * until weeklyUpdateAt falls in the current week.
  */
 
 import type { Project, ProjectMetric, Task, WorkLogEntry } from '@/types'
 import { fmtDate, toLocalDateString, utcTimestampToLocalDate } from '@/lib/utils'
 import { formatMetricChange } from '@/lib/metrics'
+import { loadWeekStartDay, startOfWeek, type WeekStartDay } from '@/lib/week'
 
 export const WEEKLY_QUESTIONS = {
   problem: 'What problem are we solving?',
@@ -34,11 +35,9 @@ const NEXT_TASKS = 5
 /** Longest work log line quoted under "What changed?". */
 const MAX_LINE = 200
 
-/** Monday of the week containing `day` (local YYYY-MM-DD). */
-export function weekStart(day: string): string {
-  const d = new Date(`${day}T12:00:00`)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  return toLocalDateString(d)
+/** First day (Monday, or Sunday if set) of the week containing `day` (local YYYY-MM-DD). */
+export function weekStart(day: string, startDay: WeekStartDay = loadWeekStartDay()): string {
+  return toLocalDateString(startOfWeek(new Date(`${day}T12:00:00`), startDay))
 }
 
 export function isWeeklyUpdateDue(p: Project, today: string): boolean {
