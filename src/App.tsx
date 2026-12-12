@@ -11,7 +11,8 @@ import { ProjectModal } from '@/components/ProjectModal'
 import { SearchProvider, useSearch } from '@/contexts/SearchContext'
 import { PinnedViewProvider, usePinnedView } from '@/contexts/PinnedViewContext'
 import { Input } from '@/components/ui/input'
-import { X, Moon, Sun, PanelRight } from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { X, Moon, Sun, PanelRight, ChevronDown } from 'lucide-react'
 
 import { loadGuiSettings, buttonStyle } from '@/lib/guiSettings'
 import { getAppName } from '@/lib/appName'
@@ -29,11 +30,15 @@ const NAV_ITEMS = [
   { to: '/contacts', label: 'Contacts', icon: SCREEN_ICONS.contacts },
   { to: '/tags', label: 'Tags', icon: SCREEN_ICONS.tags },
   { to: '/calendar', label: 'Calendar', icon: SCREEN_ICONS.calendar },
+  { to: '/search', label: 'Search', icon: SCREEN_ICONS.search },
+  { to: '/settings', label: 'Settings', icon: SCREEN_ICONS.settings },
+]
+
+// Screens used less often, kept in the "More" menu so the bar fits
+const MORE_ITEMS = [
   { to: '/reporting', label: 'Dashboard', icon: SCREEN_ICONS.dashboard },
   { to: '/reports', label: 'Reports', icon: SCREEN_ICONS.reports },
-  { to: '/search', label: 'Search', icon: SCREEN_ICONS.search },
   { to: '/archive', label: 'Archive', icon: SCREEN_ICONS.archive },
-  { to: '/settings', label: 'Settings', icon: SCREEN_ICONS.settings },
 ]
 
 function NavBar({ isDark, onToggleDark }: { isDark: boolean; onToggleDark: () => void }) {
@@ -76,6 +81,10 @@ function NavBar({ isDark, onToggleDark }: { isDark: boolean; onToggleDark: () =>
   const { buttonColor, buttonOpacity } = loadGuiSettings()
   const btnStyle = buttonStyle(buttonColor, buttonOpacity)
   const navStyle = ({ isActive }: { isActive: boolean }) => isActive ? btnStyle : {}
+  const [moreOpen, setMoreOpen] = useState(false)
+  // On a "More" screen the button shows its name, so the bar still says where you are
+  const activeMore = MORE_ITEMS.find(i => location.pathname === i.to || location.pathname.startsWith(i.to + '/'))
+  const MoreIcon = activeMore?.icon
 
   return (
     <nav className="border-b bg-background px-6 py-3 flex items-center gap-2">
@@ -85,6 +94,34 @@ function NavBar({ isDark, onToggleDark }: { isDark: boolean; onToggleDark: () =>
           <span className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" />{label}</span>
         </NavLink>
       ))}
+      <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={linkClass({ isActive: !!activeMore })}
+            style={navStyle({ isActive: !!activeMore })}
+            aria-label={activeMore ? `${activeMore.label} (more screens)` : 'More screens'}
+          >
+            <span className="flex items-center gap-1.5">
+              {MoreIcon && <MoreIcon className="h-3.5 w-3.5" />}
+              {activeMore?.label ?? 'More'}
+              <ChevronDown className="h-3.5 w-3.5" />
+            </span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="p-1 w-44">
+          {MORE_ITEMS.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setMoreOpen(false)}
+              className={({ isActive }) => `flex items-center gap-2 px-2 py-1.5 rounded text-sm ${isActive ? 'bg-accent font-medium' : 'hover:bg-accent'}`}
+            >
+              <Icon className="h-3.5 w-3.5" />{label}
+            </NavLink>
+          ))}
+        </PopoverContent>
+      </Popover>
       {/* Global search — top right */}
       <div className="ml-auto relative flex items-center">
         <Input

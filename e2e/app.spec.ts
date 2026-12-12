@@ -255,6 +255,22 @@ test('a weekly report runs from a preset, takes comments, is kept as sent and co
   await expect(page.getByRole('button', { name: /· Draft$/ })).toHaveCount(1)
 })
 
+test('nav bar: Dashboard, Reports and Archive are in the More menu', async ({ page }) => {
+  await startFresh(page)
+  const nav = page.locator('nav').first()
+  await nav.getByRole('button', { name: 'More screens' }).click()
+  await page.getByRole('link', { name: 'Archive' }).click()
+  await expect(page).toHaveURL(/\/archive$/)
+  // The button names the screen you're on, and the menu closes
+  await expect(nav.getByRole('button', { name: 'Archive (more screens)' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveCount(0)
+  await nav.getByRole('button', { name: 'Archive (more screens)' }).click()
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await expect(page).toHaveURL(/\/reporting$/)
+  await nav.getByRole('link', { name: 'Projects' }).click()
+  await expect(nav.getByRole('button', { name: 'More screens' })).toBeVisible()
+})
+
 test('settings: sections, theme, date format, Dashboard rules and the problem log', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await startFresh(page)
