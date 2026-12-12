@@ -34,6 +34,9 @@ const NAV_ITEMS = [
   { to: '/settings', label: 'Settings', icon: SCREEN_ICONS.settings },
 ]
 
+// The "More" menu sits after Calendar
+const MORE_AFTER = NAV_ITEMS.findIndex(i => i.to === '/calendar') + 1
+
 // Screens used less often, kept in the "More" menu so the bar fits
 const MORE_ITEMS = [
   { to: '/reporting', label: 'Dashboard', icon: SCREEN_ICONS.dashboard },
@@ -85,15 +88,16 @@ function NavBar({ isDark, onToggleDark }: { isDark: boolean; onToggleDark: () =>
   // On a "More" screen the button shows its name, so the bar still says where you are
   const activeMore = MORE_ITEMS.find(i => location.pathname === i.to || location.pathname.startsWith(i.to + '/'))
   const MoreIcon = activeMore?.icon
+  const navLink = ({ to, label, icon: Icon }: typeof NAV_ITEMS[number]) => (
+    <NavLink key={to} to={to} end={to === '/'} className={linkClass} style={navStyle}>
+      <span className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" />{label}</span>
+    </NavLink>
+  )
 
   return (
     <nav className="border-b bg-background px-6 py-3 flex items-center gap-2">
       <img src="/myworker.png" alt={getAppName()} title={getAppName()} className="w-7 h-7 rounded-md mr-4" />
-      {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-        <NavLink key={to} to={to} end={to === '/'} className={linkClass} style={navStyle}>
-          <span className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" />{label}</span>
-        </NavLink>
-      ))}
+      {NAV_ITEMS.slice(0, MORE_AFTER).map(navLink)}
       <Popover open={moreOpen} onOpenChange={setMoreOpen}>
         <PopoverTrigger asChild>
           <button
@@ -122,6 +126,7 @@ function NavBar({ isDark, onToggleDark }: { isDark: boolean; onToggleDark: () =>
           ))}
         </PopoverContent>
       </Popover>
+      {NAV_ITEMS.slice(MORE_AFTER).map(navLink)}
       {/* Global search — top right */}
       <div className="ml-auto relative flex items-center">
         <Input
