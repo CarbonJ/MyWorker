@@ -10,14 +10,14 @@ import { useState } from 'react'
 import { BellOff, Check, ChevronDown, ChevronRight } from 'lucide-react'
 import type { DropdownOption, Project, RagStatus } from '@/types'
 import type { ProjectReviewRow } from '@/lib/projectReview'
-import { daysSince, reasonLabel, reasonTone, rowSnoozeLabel } from '@/lib/projectReview'
+import { daysSince, reasonDetail, reasonLabel, reasonTone, rowSnoozeLabel } from '@/lib/projectReview'
 import { RagPicker, SnoozeMenu, StatusCommentEdit } from './InlineEdits'
 import { ReasonChip } from './ReviewSession'
 import { fmtDate } from '@/lib/utils'
 import { dotClass } from '@/lib/colors'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export function AttentionList({ rows, snoozedRows, holdStatusLabel, projectStatuses, clearCount, productAreas, now, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
+export function AttentionList({ rows, snoozedRows, holdStatusLabel, projectStatuses, clearCount, productAreas, now, quietAfter, onOpen, onUpdate, onMarkReviewed, onSnooze }: {
   /** Rows with at least one reason, already in order */
   rows: ProjectReviewRow[]
   /** Snoozed projects (after filters), listed apart */
@@ -31,6 +31,8 @@ export function AttentionList({ rows, snoozedRows, holdStatusLabel, projectStatu
   productAreas: DropdownOption[]
   /** Date.now() as of page load, for "reviewed Nd ago" */
   now: number
+  /** The "Quiet after" days, for explaining a quiet flag */
+  quietAfter: number
   onOpen: (id: number) => void
   onUpdate: (p: Project, patch: { latestStatus?: string; ragStatus?: RagStatus; statusId?: number | null }) => void
   onMarkReviewed: (p: Project) => void
@@ -59,7 +61,7 @@ export function AttentionList({ rows, snoozedRows, holdStatusLabel, projectStatu
                   </button>
                 </div>
                 <div className="flex gap-1 flex-wrap">
-                  {reasons.map(r => <ReasonChip key={r.kind} label={reasonLabel(r)} tone={reasonTone(r)} />)}
+                  {reasons.map(r => <ReasonChip key={r.kind} label={reasonLabel(r)} tone={reasonTone(r)} detail={reasonDetail(r, quietAfter)} />)}
                 </div>
                 <p className="text-[11px] text-muted-foreground">
                   {productAreas.find(a => a.id === p.productAreaId)?.label ?? 'No area'}

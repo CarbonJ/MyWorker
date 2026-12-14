@@ -24,9 +24,11 @@ interface Props {
   open: boolean
   onClose: () => void
   onSaved: (projectId: number) => void
+  /** Edit mode on an active project: offers Mark Complete (the caller asks for the closing summary) */
+  onMarkComplete?: () => void
 }
 
-export function ProjectModal({ project, open, onClose, onSaved }: Props) {
+export function ProjectModal({ project, open, onClose, onSaved, onMarkComplete }: Props) {
   const isEdit = !!project
 
   const wikiEntities = useWikiEntities()
@@ -413,6 +415,11 @@ export function ProjectModal({ project, open, onClose, onSaved }: Props) {
           {isEdit && (
             <Button type="button" variant="destructive" onClick={handleDelete}>
               Delete Project
+            </Button>
+          )}
+          {isEdit && onMarkComplete && (
+            <Button type="button" variant="success-ghost-outline" onClick={onMarkComplete}>
+              ✓ Mark Complete
             </Button>
           )}
           <p className="text-xs text-muted-foreground mr-auto">⌘/Ctrl+↵ to save</p>

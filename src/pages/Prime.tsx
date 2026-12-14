@@ -13,7 +13,10 @@ import { useSearch } from '@/contexts/SearchContext'
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Calendar } from '@/components/ui/calendar'
-import { Check, Bookmark, X as XIcon, ChevronDown } from 'lucide-react'
+import { Check, Bookmark, X as XIcon, ChevronDown, ClipboardCheck, EyeOff, Eye } from 'lucide-react'
+import { loadHiddenToday, saveHiddenToday } from '@/lib/hiddenToday'
+import { ReviewSession } from '@/components/dashboard/ReviewSession'
+import { loadQuietDays } from '@/lib/projectReview'
 import { pillClass, dotClass, dotOnPillClass, pillClassActive, RAG_ORDER, RAG_OPTIONS, PILL_DIMMED_CLASS } from '@/lib/colors'
 import { loadGuiSettings, buttonStyle, workItemStyle } from '@/lib/guiSettings'
 import { collectTags, tagKey, tagLabel, uniqueTags } from '@/lib/tags'
@@ -161,6 +164,22 @@ export default function Prime() {
 
   // Controlled open state for task due-date popovers in the project rows
   const [openDueDatePopover, setOpenDueDatePopover] = useState<number | null>(null)
+
+  // "Done for today": projects tucked out of the list until tomorrow (src/lib/hiddenToday.ts)
+  const [hiddenToday, setHiddenToday] = useState<Set<number>>(() => loadHiddenToday(localToday()))
+  const [showHidden, setShowHidden] = useState(false)
+  const setHidden = (id: number, hide: boolean) => {
+    const today = localToday()
+    // Read back from storage, so a list from yesterday (screen left open overnight) starts again
+    const next = loadHiddenToday(today)
+    if (hide) next.add(id); else next.delete(id)
+    saveHiddenToday(next, today)
+    setHiddenToday(next)
+  }
+  const unhideAll = () => { saveHiddenToday(new Set(), localToday()); setHiddenToday(new Set()); setShowHidden(false) }
+
+  // Review session over the projects shown; its queue is fixed when it starts
+  const [review, setReview] = useState<{ key: number; queue: number[]; scopeLabel: string } | null>(null)
 
   // Project modal for creating projects
   const [projectModalOpen, setProjectModalOpen] = useState(false)
@@ -625,7 +644,11 @@ export default function Prime() {
     return uniqueTags([...projects.flatMap(projectTags), ...allTasks.flatMap(taskTags)])
   }, [projects, allTasks])
 
-  const projectsWithTasks = filteredProjects.filter(p => (tasksByProject.get(p.id)?.length ?? 0) > 0)
+  // Projects done for today drop out of the list (and the review) unless shown
+  const hiddenInView = filteredProjects.filter(p => hiddenToday.has(p.id)).length
+  const shownProjects = showHidden ? filteredProjects : filteredProjects.filter(p => !hiddenToday.has(p.id))
+
+  const projectsWithTasks = shownProjects.filter(p => (tasksByProject.get(p.id)?.length ?? 0) > 0)
 
   // Options for filter components
   const ragOptions = RAG_OPTIONS.map(o => ({
@@ -652,6 +675,7 @@ export default function Prime() {
     openDueDatePopover, setOpenDueDatePopover, toggleProject, saveProjectField,
     cycleTaskStatus, saveDueDate, assignTaskToProject, openTaskModal,
     addTagFilter: (tag: string) => setTagFilters(prev => prev.includes(tag) ? prev : [...prev, tag]),
+    hiddenToday, setHidden,
   }
 
   const genCtx: GeneralTaskRowCtx = {
@@ -738,6 +762,24 @@ export default function Prime() {
             ✕ Reset filters
           </Button>
         )}
+
+        {/* Review: step through the projects shown, one card at a time (as on the Dashboard) */}
+        <button
+          type="button"
+          disabled={shownProjects.length === 0}
+          onClick={() => setReview({
+            key: Date.now(),
+            queue: shownProjects.map(p => p.id),
+            scopeLabel: areaFilters.length === 1
+              ? (productAreas.find(a => String(a.id) === areaFilters[0])?.label ?? 'No area')
+              : hasActiveFilters || dueFilter || upcomingMode ? 'Projects shown' : 'All projects',
+          })}
+          className="h-8 px-2 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground border rounded-md hover:bg-accent transition-colors disabled:opacity-50 disabled:pointer-events-none"
+          title="Review the projects shown, one after another"
+        >
+          <ClipboardCheck className="h-3.5 w-3.5" />
+          Review ({shownProjects.length})
+        </button>
 
         {/* Views dropdown — save + apply */}
         <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
@@ -874,11 +916,27 @@ export default function Prime() {
       {/* ── Split pane ── */}
       <SplitPane
         initialSplitPct={70}
-        left={<LeftPane filteredProjects={filteredProjects} projectSorts={projectSorts} onSort={handleProjectSort} ctx={rowCtx}
+        left={<LeftPane filteredProjects={shownProjects} hiddenCount={hiddenInView} showHidden={showHidden}
+          onToggleShowHidden={() => setShowHidden(v => !v)} onUnhideAll={unhideAll} projectSorts={projectSorts} onSort={handleProjectSort} ctx={rowCtx}
           onExpandAll={() => setExpandedProjects(new Set(projectsWithTasks.map(p => p.id)))}
           onCollapseAll={() => setExpandedProjects(new Set())} />}
         right={<RightPane generalTasks={generalTasks} generalSorts={generalSorts} onSort={handleGeneralSort} generalStatusFilters={generalStatusFilters} setGeneralStatusFilters={setGeneralStatusFilters} ctx={genCtx} />}
       />
+
+      {review && (
+        <ReviewSession
+          key={review.key}
+          queue={review.queue}
+          scopeLabel={review.scopeLabel}
+          onClose={() => { setReview(null); reload() }}
+          quietAfter={loadQuietDays()}
+          onChanged={reload}
+          onOpenProject={id => navigate(`/projects/${id}`)}
+          productAreas={productAreas}
+          priorities={priorities}
+          projectStatuses={projectStatuses}
+        />
+      )}
 
       {/* Task modal */}
       <TaskModal
@@ -935,6 +993,9 @@ interface ProjectRowsCtx {
   assignTaskToProject: (taskId: number, projectId: number) => void
   addTagFilter: (tag: string) => void
   openTaskModal: (t: Task) => void
+  /** Projects marked done for today */
+  hiddenToday: Set<number>
+  setHidden: (id: number, hide: boolean) => void
 }
 
 interface GeneralTaskRowCtx {
@@ -960,8 +1021,13 @@ function SortInd({ col, sorts }: { col: ProjectSortKey; sorts: ProjectSortEntry[
   )
 }
 
-function LeftPane({ filteredProjects, projectSorts, onSort, ctx, onExpandAll, onCollapseAll }: {
+function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidden, onUnhideAll, projectSorts, onSort, ctx, onExpandAll, onCollapseAll }: {
   filteredProjects: Project[]
+  /** Projects matching the filters that are done for today */
+  hiddenCount: number
+  showHidden: boolean
+  onToggleShowHidden: () => void
+  onUnhideAll: () => void
   projectSorts: ProjectSortEntry[]
   onSort: (col: ProjectSortKey) => void
   ctx: ProjectRowsCtx
@@ -980,6 +1046,20 @@ function LeftPane({ filteredProjects, projectSorts, onSort, ctx, onExpandAll, on
           <button type="button" onClick={onExpandAll} className={expandBtn} title="Expand all projects">+</button>
           <button type="button" onClick={onCollapseAll} className={expandBtn} title="Collapse all projects">−</button>
         </div>
+        {hiddenCount > 0 && (
+          <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+            <button type="button" onClick={onToggleShowHidden}
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+              title={showHidden ? 'Hide the projects done for today again' : 'Show the projects done for today'}>
+              {showHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {hiddenCount} done for today · {showHidden ? 'hide' : 'show'}
+            </button>
+            <button type="button" onClick={onUnhideAll} className="underline underline-offset-2 hover:text-foreground transition-colors"
+              title="Bring them all back now (they come back on their own tomorrow)">
+              Bring back all
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 overflow-auto">
@@ -1003,7 +1083,7 @@ function LeftPane({ filteredProjects, projectSorts, onSort, ctx, onExpandAll, on
             <tbody>
               <tr>
                 <td colSpan={6} className="px-4 py-12 text-center text-sm text-muted-foreground">
-                  No projects match the current filters.
+                  {hiddenCount > 0 ? 'Everything here is done for today.' : 'No projects match the current filters.'}
                 </td>
               </tr>
             </tbody>
@@ -1021,7 +1101,9 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
     latestLogByProjectMap, wiStyle, priorities, projectStatuses,
     openDueDatePopover, setOpenDueDatePopover, toggleProject, saveProjectField,
     cycleTaskStatus, saveDueDate, assignTaskToProject, addTagFilter, openTaskModal,
+    hiddenToday, setHidden,
   } = ctx
+  const isHidden = hiddenToday.has(p.id)
   const navigate = useNavigate()
   const isExpanded = expandedProjects.has(p.id)
   const projTasks  = tasksByProject.get(p.id) ?? []
@@ -1056,7 +1138,7 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
       {/* TR1 — project header */}
       <tr
         onClick={() => navigate(`/projects/${p.id}`)}
-        className="group-hover/proj:bg-blue-50/60 dark:group-hover/proj:bg-blue-950/20 cursor-pointer transition-colors"
+        className={`group-hover/proj:bg-blue-50/60 dark:group-hover/proj:bg-blue-950/20 cursor-pointer transition-colors ${isHidden ? 'opacity-50' : ''}`}
       >
         <td className="w-10 px-1 py-1.5">
           {hasTasks ? (
@@ -1073,7 +1155,17 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
         </td>
         <td className="px-3 py-1 font-medium max-w-[18rem]">
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="truncate" style={wiStyle} title={p.workItem}>{p.workItem}</span>
+            <span className="flex items-center gap-1 min-w-0">
+              <span className="truncate" style={wiStyle} title={p.workItem}>{p.workItem}</span>
+              <button
+                type="button"
+                onClick={e => { e.stopPropagation(); setHidden(p.id, !isHidden) }}
+                className={`shrink-0 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-accent transition-opacity ${isHidden ? 'opacity-100' : 'opacity-0 group-hover/proj:opacity-100 focus-visible:opacity-100'}`}
+                title={isHidden ? 'Bring back into today\'s list' : 'Done for today: hide until tomorrow'}
+              >
+                {isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              </button>
+            </span>
             {(hasOverdue || (!isExpanded && counts && (counts.open > 0 || counts.inProgress > 0))) && (
               <span className="flex items-center gap-1.5 font-normal">
                 {hasOverdue && (

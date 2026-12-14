@@ -23,6 +23,8 @@ import type { TagRef } from '@/db/tags'
 import type { Project, Task, WorkLogEntry, DropdownOption, NotebookBacklink, ProjectMetric } from '@/types'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { isWeeklyUpdateDue } from '@/lib/weeklyUpdate'
+import { localToday } from '@/lib/utils'
 import { TaskModal } from '@/components/TaskModal'
 import { ProjectModal } from '@/components/ProjectModal'
 import { ProjectHeader } from '@/components/project/ProjectHeader'
@@ -221,11 +223,9 @@ export default function ProjectDetail() {
         metrics={metrics}
         isArchived={isArchived}
         onSaveField={saveField}
-        onMarkComplete={markComplete}
         onReopen={handleReopen}
         onEdit={() => setEditModalOpen(true)}
         onMetricsChanged={load}
-        onWeeklyUpdate={() => setWeeklyOpen(true)}
       />
 
       <SplitPane
@@ -254,6 +254,8 @@ export default function ProjectDetail() {
             notebookRefs={notebookRefs}
             mentions={mentions}
             onSaved={load}
+            onWeeklyUpdate={isArchived || !project ? undefined : () => setWeeklyOpen(true)}
+            weeklyDue={!!project && !isArchived && isWeeklyUpdateDue(project, localToday())}
           />
         }
       />
@@ -263,6 +265,7 @@ export default function ProjectDetail() {
         open={editModalOpen}
         onClose={() => setEditModalOpen(false)}
         onSaved={() => { setEditModalOpen(false); load() }}
+        onMarkComplete={isArchived ? undefined : () => { setEditModalOpen(false); markComplete() }}
       />
 
       {weeklyOpen && (

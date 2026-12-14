@@ -26,6 +26,7 @@ import { loadGuiSettings, altRowStyle } from '@/lib/guiSettings'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { askConfirm } from '@/lib/confirm'
 import { fmtDate, fmtTimestamp } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   projectId: number
@@ -35,6 +36,10 @@ interface Props {
   /** Records elsewhere (other projects' logs and tasks, journal, contacts) that [[link]] to this project. */
   mentions?: TagRef[]
   onSaved: () => void
+  /** Opens the Weekly update dialog (not offered for archived projects) */
+  onWeeklyUpdate?: () => void
+  /** This week's update is due: the button is highlighted */
+  weeklyDue?: boolean
 }
 
 type LogItem =
@@ -49,7 +54,7 @@ const MENTION_LABEL: Record<TagRef['sourceType'], string> = {
 /** Timeline sort key for a mention: journal entries carry a bare date, others a UTC timestamp. */
 const mentionSortKey = (ref: TagRef) => ref.date.length === 10 ? `${ref.date} 12:00:00` : ref.date
 
-export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = [], mentions = [], onSaved }: Props) {
+export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = [], mentions = [], onSaved, onWeeklyUpdate, weeklyDue }: Props) {
   const navigate = useNavigate()
   const wikiEntities = useWikiEntities()
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -174,6 +179,7 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
           </div>
           <span className="text-xs text-muted-foreground whitespace-nowrap">⌘/Ctrl+↵ to save</span>
         </div>
+        <div className="flex items-center gap-2">
         <span className="text-xs text-muted-foreground">
           {searchTerms.length > 0
             ? `${visibleItems.length} of ${mergedItems.length} entries`
@@ -181,6 +187,16 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
               ? `${filteredByCompletion.length} of ${workLog.length} log entries${notebookRefs.length > 0 ? ` · ${notebookRefs.length} note${notebookRefs.length !== 1 ? 's' : ''}` : ''}`
               : `${workLog.length} log entries${notebookRefs.length > 0 ? ` · ${notebookRefs.length} note${notebookRefs.length !== 1 ? 's' : ''}` : ''}`}
         </span>
+        {onWeeklyUpdate && (
+          <Button
+            variant="outline" size="sm" onClick={onWeeklyUpdate}
+            className={`h-6 px-2 text-xs shrink-0 ${weeklyDue ? 'border-amber-400 text-amber-700 dark:text-amber-400' : ''}`}
+            title={weeklyDue ? 'This week\'s update is due' : 'Draft a weekly update: problem, why it matters, what changed, what\'s next'}
+          >
+            Weekly update{weeklyDue && ' •'}
+          </Button>
+        )}
+        </div>
       </div>
 
       <div className="px-3 py-2 border-b bg-muted/30 shrink-0">

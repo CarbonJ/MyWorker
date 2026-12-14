@@ -21,7 +21,6 @@ import { usePinnedView } from '@/contexts/PinnedViewContext'
 import { pillClass, dotClass, dotOnPillClass, RAG_OPTIONS } from '@/lib/colors'
 import { DESC_EXPAND_CHAR_THRESHOLD, DESC_EXPAND_LINE_THRESHOLD } from '@/lib/constants'
 import { localToday } from '@/lib/utils'
-import { isWeeklyUpdateDue } from '@/lib/weeklyUpdate'
 import { tagLabel } from '@/lib/tags'
 
 const COLLAPSED_KEY = 'myworker:header-collapsed'
@@ -35,11 +34,9 @@ interface Props {
   metrics: ProjectMetric[]
   isArchived: boolean
   onSaveField: (patch: Partial<Omit<Project, 'id'>>) => void
-  onMarkComplete: () => void
   onReopen: () => void
   onEdit: () => void
   onMetricsChanged: () => void
-  onWeeklyUpdate: () => void
 }
 
 /**
@@ -89,7 +86,7 @@ function FocusField({ label, value, placeholder, onSave }: {
 
 export function ProjectHeader({
   project, priorities, productAreas, projectStatuses, tasks, metrics,
-  isArchived, onSaveField, onMarkComplete, onReopen, onEdit, onMetricsChanged, onWeeklyUpdate,
+  isArchived, onSaveField, onReopen, onEdit, onMetricsChanged,
 }: Props) {
   const navigate = useNavigate()
   const { pin } = usePinnedView()
@@ -120,7 +117,6 @@ export function ProjectHeader({
 
   const today = localToday()
   const isProjectOverdue = !isArchived && !!project.dueDate && project.dueDate < today
-  const weeklyDue = isWeeklyUpdateDue(project, today)
 
   // ── Collapsed bar ────────────────────────────────────────────────────────
   if (collapsed) {
@@ -135,13 +131,9 @@ export function ProjectHeader({
           <span className="text-sm text-muted-foreground truncate hidden md:block">{project.latestStatus}</span>
         )}
         <div className="ml-auto flex items-center gap-2 shrink-0">
-          {isArchived ? (
+          {isArchived && (
             <Button size="sm" variant="success-outline" onClick={onReopen}>
               ↩ Reopen
-            </Button>
-          ) : (
-            <Button size="sm" variant="success-ghost-outline" onClick={onMarkComplete}>
-              ✓ Mark Complete
             </Button>
           )}
           <button onClick={toggleCollapsed} title="Expand header" className="text-muted-foreground hover:text-foreground p-1 rounded transition-colors">
@@ -181,27 +173,16 @@ export function ProjectHeader({
 
         {/* LEFT: Work Item + Description */}
         <div className="min-w-0 space-y-1.5 border rounded-lg p-2.5">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold truncate">{project.workItem}</h1>
+          {/* Only Edit beside the title, so long names fit. Mark Complete is in the
+              Edit dialog (projects run for weeks or months); Weekly update is on the Work Log. */}
+          <div className="flex items-start gap-2">
+            <h1 className="text-lg font-semibold leading-snug min-w-0 line-clamp-2 break-words" title={project.workItem}>{project.workItem}</h1>
             <Button variant="outline" size="sm" onClick={onEdit} className="shrink-0">
               Edit
             </Button>
-            {!isArchived && (
-              <Button
-                variant="outline" size="sm" onClick={onWeeklyUpdate}
-                className={`shrink-0 ${weeklyDue ? 'border-amber-400 text-amber-700 dark:text-amber-400' : ''}`}
-                title={weeklyDue ? 'This week\'s update is due' : 'Draft a weekly update: problem, why it matters, what changed, what\'s next'}
-              >
-                Weekly update{weeklyDue && ' •'}
-              </Button>
-            )}
-            {isArchived ? (
+            {isArchived && (
               <Button size="sm" variant="success-outline" onClick={onReopen} className="shrink-0">
                 ↩ Reopen
-              </Button>
-            ) : (
-              <Button size="sm" variant="success-ghost-outline" onClick={onMarkComplete} className="shrink-0">
-                ✓ Mark Complete
               </Button>
             )}
           </div>

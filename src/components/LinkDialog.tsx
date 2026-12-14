@@ -48,7 +48,8 @@ function LinkForm({ draft, onSubmit, onRemove, onClose }: {
   }
 
   return (
-    <DialogContent className="max-w-sm"
+    // Above a fullscreen editor (z-[100]), which would otherwise hide it
+    <DialogContent className="max-w-sm z-[120]" overlayClassName="z-[110]"
       // Focus the URL when text is already there (the usual case: text selected first)
       onOpenAutoFocus={e => {
         e.preventDefault()

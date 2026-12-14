@@ -351,3 +351,64 @@ test('a Journal template starts the day unsaved, #tags search exactly, and Gener
   await page.getByRole('radiogroup', { name: 'Time format' }).getByRole('radio', { name: '24-hour' }).click()
   expect(await page.evaluate(() => localStorage.getItem('myworker:time-format'))).toBe('24h')
 })
+
+test('4.2: palette order, done for today, project header, link dialog over fullscreen, copy keeps formatting', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await startFresh(page)
+  await importReportProjects(page)
+
+  // Typing "task" puts New Task above the Projects screen
+  await page.goto('/')
+  await expect(page.getByRole('row', { name: /Red One/ })).toBeVisible()
+  const palette = page.getByPlaceholder('Search projects, notes, contacts or jump to…')
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(palette).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
+  await palette.fill('task')
+  await expect(page.getByRole('option').first()).toHaveText(/New Task/)
+  await page.keyboard.press('Escape')
+
+  // Done for today hides a project until tomorrow; it can be brought back
+  const row = page.getByRole('row', { name: /Red One/ })
+  await row.hover()
+  await row.getByTitle('Done for today: hide until tomorrow').click()
+  await expect(page.getByRole('row', { name: /Red One/ })).toHaveCount(0)
+  await expect(page.getByText('1 done for today · show')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Review \(3\)/ })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('row', { name: /Red One/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Bring back all' }).click()
+  await expect(page.getByRole('row', { name: /Red One/ })).toBeVisible()
+
+  // Project Detail: Mark Complete is in the Edit dialog, Weekly update on the Work Log
+  await page.getByRole('row', { name: /Red One/ }).getByText('Red One', { exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Red One' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mark Complete/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Weekly update/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: /Mark Complete/ })).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+
+  // Copying formatted text and pasting it keeps the formatting
+  const editor = page.locator('#worklog-entry-note')
+  await editor.click()
+  await page.keyboard.type('**Signed** off')
+  await expect(editor.locator('strong')).toHaveText('Signed')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(editor.locator('strong')).toHaveCount(2)
+
+  // Cmd/Ctrl+Shift+K opens the link dialog over the fullscreen editor
+  await page.getByTitle('Expand editor').first().click()
+  await page.getByTitle('Enter fullscreen').first().click()
+  await page.locator('.fixed.inset-0 .ProseMirror').click()
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  const linkDialog = page.getByRole('dialog', { name: 'Insert link' })
+  await expect(linkDialog).toBeVisible()
+  await linkDialog.getByLabel('URL').click()
+  await expect(linkDialog.getByLabel('URL')).toBeFocused()
+})

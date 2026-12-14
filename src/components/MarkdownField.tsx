@@ -20,6 +20,7 @@ import { entityRoute } from '@/lib/wikiRoutes'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { useTagNames } from '@/hooks/useTagNames'
 import { LinkDialog, type LinkDraft } from '@/components/LinkDialog'
+import { isAppClipboardHtml } from '@/lib/richCopy'
 
 const ENTITY_LABEL: Record<WikiEntity['type'], string> = { page: 'Note', project: 'Project', contact: 'Contact', area: 'Area' }
 
@@ -152,6 +153,9 @@ const MarkdownBlockPasteExtension = Extension.create({
                 return true
               }
             }
+            // Copied from the app's own editors or rendered text: paste its HTML, which
+            // keeps the formatting (its plain text has no Markdown). See src/lib/richCopy.ts.
+            if (isAppClipboardHtml(event.clipboardData?.getData('text/html'))) return false
             const text = event.clipboardData?.getData('text/plain')
             if (!text) return false
             // eslint-disable-next-line @typescript-eslint/no-explicit-any

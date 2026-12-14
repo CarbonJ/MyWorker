@@ -1159,6 +1159,7 @@ export default function ReportingView() {
             clearCount={filteredRows.length - attentionRows.length - snoozedRows.length}
             productAreas={productAreas}
             now={now}
+            quietAfter={quietAfter}
             onOpen={id => navigate(`/projects/${id}`)}
             onUpdate={updateInline}
             onMarkReviewed={markReviewed}

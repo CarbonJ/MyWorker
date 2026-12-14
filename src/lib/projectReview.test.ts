@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { Project, Task, WorkLogEntry } from '@/types'
-import { attentionReasons, attentionScore, buildReviewRows, indexActivity, isReviewDue, lastActivity, ON_HOLD, reasonLabel } from './projectReview'
+import { attentionReasons, attentionScore, buildReviewRows, indexActivity, isReviewDue, lastActivity, ON_HOLD, reasonDetail, reasonLabel } from './projectReview'
 
 const NOW = Date.UTC(2026, 11, 1, 12) // 2026-12-01 12:00 UTC
 const TODAY = '2026-12-01'
@@ -61,11 +61,18 @@ describe('attention reasons', () => {
     expect(r).toEqual(['overdue', 'overdue_tasks'])
   })
 
-  it('flags a project due within a week, but not later', () => {
+  it('flags a project on the day it is due, not before', () => {
     const logs = [log('2026-11-30 09:00:00')]
-    const soon = attentionReasons(project({ dueDate: '2026-12-04' }), indexActivity([task()], logs), TODAY, NOW)
-    expect(soon.map(reasonLabel)).toEqual(['Due in 3d'])
+    const due = attentionReasons(project({ dueDate: TODAY }), indexActivity([task()], logs), TODAY, NOW)
+    expect(due.map(reasonLabel)).toEqual(['Due today'])
+    expect(kinds(project({ dueDate: '2026-12-02' }), [task()], logs)).toEqual([])
     expect(kinds(project({ dueDate: '2026-12-20' }), [task()], logs)).toEqual([])
+  })
+
+  it('explains each reason, naming the tasks behind it', () => {
+    const logs = [log('2026-11-30 09:00:00')]
+    const [r] = attentionReasons(project(), indexActivity([task({ title: 'Send memo', dueDate: '2026-11-01' })], logs), TODAY, NOW)
+    expect(reasonDetail(r)).toContain('• Send memo')
   })
 
   it('ranks late work above quiet work, and Red above Green', () => {

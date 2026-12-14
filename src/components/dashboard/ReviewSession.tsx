@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input'
 import { TaskModal } from '@/components/TaskModal'
 import { DatePickerButton } from '@/components/DatePickerButton'
 import { RagPicker, SnoozeMenu } from './InlineEdits'
-import { attentionReasons, daysSince, indexActivity, reasonLabel, reasonTone, snoozeLabel } from '@/lib/projectReview'
+import { attentionReasons, daysSince, indexActivity, reasonDetail, reasonLabel, reasonTone, snoozeLabel } from '@/lib/projectReview'
 import { pillClass, dotOnPillClass } from '@/lib/colors'
 import { cn, dueDateTextClass, fmtDate, localToday } from '@/lib/utils'
 import { WaitingChip } from '@/components/WaitingChip'
@@ -266,7 +266,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
                 </div>
                 {reasons.length > 0 && (
                   <div className="flex gap-1.5 flex-wrap">
-                    {reasons.map(r => <ReasonChip key={r.kind} label={reasonLabel(r)} tone={reasonTone(r)} />)}
+                    {reasons.map(r => <ReasonChip key={r.kind} label={reasonLabel(r)} tone={reasonTone(r)} detail={reasonDetail(r, quietAfter)} />)}
                   </div>
                 )}
               </div>
@@ -395,9 +395,9 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
   )
 }
 
-export function ReasonChip({ label, tone }: { label: string; tone: 'red' | 'amber' }) {
+export function ReasonChip({ label, tone, detail }: { label: string; tone: 'red' | 'amber'; detail?: string }) {
   return (
-    <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap',
+    <span title={detail} className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap', detail && 'cursor-help',
       tone === 'red'
         ? 'bg-red-500/10 border-red-500/30 text-red-700 dark:text-red-400'
         : 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-400')}>

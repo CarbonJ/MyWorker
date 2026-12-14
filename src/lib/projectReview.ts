@@ -20,8 +20,6 @@ import { isWeeklyUpdateDue } from '@/lib/weeklyUpdate'
 
 /** No activity for this many days counts as quiet (default; set on the Dashboard). */
 export const STALE_DAYS = 14
-/** A project due within this many days is flagged. */
-export const DUE_SOON_DAYS = 7
 
 export const REVIEW_CYCLE_KEY = 'myworker:review-cycle-days'
 export const REVIEW_CYCLE_OPTIONS = [7, 14, 30] as const
@@ -49,19 +47,21 @@ export function loadQuietDays(): number {
 
 export type AttentionReason =
   | { kind: 'overdue'; date: string }
-  | { kind: 'overdue_tasks'; count: number }
-  | { kind: 'follow_up'; count: number }
+  /** `titles`: the tasks, for the chip's explanation */
+  | { kind: 'overdue_tasks'; count: number; titles?: string[] }
+  | { kind: 'follow_up'; count: number; titles?: string[] }
   /** `last` is what the newest activity was; null when there has been none since the project was created. */
   | { kind: 'stale'; days: number; last: ActivitySource | null }
   | { kind: 'no_open_tasks' }
-  | { kind: 'due_soon'; date: string; days: number }
+  /** The project's own due date is today (a future due date is not a reason on its own) */
+  | { kind: 'due_today'; date: string }
   /** Outcome or Business Value not filled in */
   | { kind: 'no_focus'; missing: ('outcome' | 'business_value')[] }
   | { kind: 'weekly_update' }
 
 // Highest first: how much each reason pushes a project up the list
 const WEIGHT: Record<AttentionReason['kind'], number> = {
-  overdue: 50, overdue_tasks: 40, follow_up: 35, weekly_update: 32, stale: 30, no_focus: 25, no_open_tasks: 20, due_soon: 15,
+  overdue: 50, overdue_tasks: 40, follow_up: 35, weekly_update: 32, stale: 30, no_focus: 25, no_open_tasks: 20, due_today: 45,
 }
 const RAG_WEIGHT: Record<RagStatus, number> = { Red: 5, Amber: 2, Green: 0 }
 
@@ -72,11 +72,6 @@ export function utcMs(ts: string): number {
 
 export function daysSince(ts: string, now: number): number {
   return Math.max(0, Math.floor((now - utcMs(ts)) / 86_400_000))
-}
-
-/** Whole days from local date `from` to `to` (both YYYY-MM-DD). */
-function daysBetween(from: string, to: string): number {
-  return Math.round((new Date(`${to}T12:00:00`).getTime() - new Date(`${from}T12:00:00`).getTime()) / 86_400_000)
 }
 
 export function isReviewDue(reviewedAt: string | null, cycleDays: number, now: number): boolean {
@@ -162,21 +157,18 @@ export function attentionReasons(
   if (p.dueDate && p.dueDate < today) reasons.push({ kind: 'overdue', date: p.dueDate })
 
   const open = activity.openTasks.get(p.id) ?? []
-  const overdueTasks = open.filter(t => t.dueDate && t.dueDate < today).length
-  if (overdueTasks > 0) reasons.push({ kind: 'overdue_tasks', count: overdueTasks })
+  const overdueTasks = open.filter(t => t.dueDate && t.dueDate < today)
+  if (overdueTasks.length > 0) reasons.push({ kind: 'overdue_tasks', count: overdueTasks.length, titles: overdueTasks.map(t => t.title) })
 
-  const followUps = open.filter(t => isFollowUpDue(t, today)).length
-  if (followUps > 0) reasons.push({ kind: 'follow_up', count: followUps })
+  const followUps = open.filter(t => isFollowUpDue(t, today))
+  if (followUps.length > 0) reasons.push({ kind: 'follow_up', count: followUps.length, titles: followUps.map(t => t.title) })
 
   const days = quietDays(p, activity, now)
   if (days >= quietAfter) reasons.push({ kind: 'stale', days, last: lastActivity(p, activity)?.source ?? null })
 
   if (open.length === 0) reasons.push({ kind: 'no_open_tasks' })
 
-  if (p.dueDate && p.dueDate >= today) {
-    const days = daysBetween(today, p.dueDate)
-    if (days <= DUE_SOON_DAYS) reasons.push({ kind: 'due_soon', date: p.dueDate, days })
-  }
+  if (p.dueDate === today) reasons.push({ kind: 'due_today', date: p.dueDate })
 
   if (isWeeklyUpdateDue(p, today)) reasons.push({ kind: 'weekly_update' })
 
@@ -197,15 +189,33 @@ export function reasonLabel(r: AttentionReason): string {
     case 'follow_up':     return `${r.count} follow-up${r.count === 1 ? '' : 's'} due`
     case 'stale':         return r.last === null ? 'No activity yet' : `No activity in ${r.days}d · last: ${activityLabel(r.last)}`
     case 'no_open_tasks': return 'No next task'
-    case 'due_soon':      return r.days === 0 ? 'Due today' : `Due in ${r.days}d`
+    case 'due_today':     return 'Due today'
     case 'weekly_update': return 'Weekly update due'
     case 'no_focus':      return r.missing.length === 2 ? 'No outcome or business value' : r.missing[0] === 'outcome' ? 'No outcome' : 'No business value'
   }
 }
 
+/**
+ * What the chip means and what clears it — shown when hovering the chip, so a
+ * flag is never a mystery. Marking a project reviewed never clears a reason.
+ */
+export function reasonDetail(r: AttentionReason, quietAfter = STALE_DAYS): string {
+  const list = (titles?: string[]) => titles?.length ? `\n${titles.map(t => `• ${t}`).join('\n')}` : ''
+  switch (r.kind) {
+    case 'overdue':       return `The project's due date (${fmtDate(r.date)}) has passed. Clears when you move the due date or mark the project complete.`
+    case 'overdue_tasks': return `Open tasks past their due date — clears when each is done or given a new due date:${list(r.titles)}`
+    case 'follow_up':     return `Tasks waiting on someone whose follow-up date has arrived — clears when you change the follow-up date, stop waiting or finish the task:${list(r.titles)}`
+    case 'stale':         return `No work log entry, status update, or task added or completed in the last ${quietAfter} days (the "Quiet after" setting). Clears with any of those; marking reviewed does not count.`
+    case 'no_open_tasks': return 'No open or in-progress task. Clears when the project has a next task.'
+    case 'due_today':     return 'The project itself is due today. Clears tomorrow (then it shows as overdue unless you move the date or mark it complete).'
+    case 'weekly_update': return 'This project is flagged for a weekly update and none has been saved this week. Clears when you save one (Project Detail → Weekly update).'
+    case 'no_focus':      return 'Every project should have an Outcome and a Business value. Clears when both are filled in.'
+  }
+}
+
 /** Red for what is late, amber for the rest. */
 export function reasonTone(r: AttentionReason): 'red' | 'amber' {
-  return r.kind === 'overdue' || r.kind === 'overdue_tasks' ? 'red' : 'amber'
+  return r.kind === 'overdue' || r.kind === 'overdue_tasks' || r.kind === 'due_today' ? 'red' : 'amber'
 }
 
 /** snoozed_until for "on hold": snoozed with no wake date. */
