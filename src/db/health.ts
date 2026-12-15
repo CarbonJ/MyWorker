@@ -268,11 +268,11 @@ export interface EmptyNote {
   linkedTo: boolean
 }
 
-/** Notebook pages with no text (the Home page is never listed). */
+/** Notebook pages with no text (the Home page and the templates are never listed: they are chosen in Settings). */
 export async function findEmptyNotes(): Promise<EmptyNote[]> {
   const rows = await query(`
     SELECT id, title, created_at FROM notebook_pages
-    WHERE trim(body) = '' AND is_home = 0
+    WHERE trim(body) = '' AND is_home = 0 AND template_for = ''
     ORDER BY created_at DESC`)
   if (rows.length === 0) return []
   const linked = await linkedKeys()

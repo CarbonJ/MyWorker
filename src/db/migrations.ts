@@ -162,7 +162,8 @@ interface Migration {
   up: string
 }
 
-const migrations: Migration[] = [
+/** Exported for the upgrade tests (migrations.test.ts). */
+export const migrations: Migration[] = [
   {
     version: 1,
     up: `
@@ -963,7 +964,7 @@ const migrations: Migration[] = [
  * database can be at a version without having that version's column; any
  * missing column is added here.
  */
-const REQUIRED_COLUMNS: { table: string; column: string; definition: string; backfill?: string }[] = [
+export const REQUIRED_COLUMNS: { table: string; column: string; definition: string; backfill?: string }[] = [
   { table: 'projects', column: 'reviewed_at', definition: 'TEXT' },
   { table: 'projects', column: 'snoozed_until', definition: 'TEXT' },
   { table: 'projects', column: 'status_updated_at', definition: 'TEXT', backfill: 'UPDATE projects SET status_updated_at = updated_at;' },

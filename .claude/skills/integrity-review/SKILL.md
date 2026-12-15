@@ -34,6 +34,10 @@ Guards that live in the test suite — keep them passing, never loosen them to m
 - `src/db/restoreDrill.test.ts` — a saved file restores into an empty database (real engine, real restore code) and saves again identically; the fixture must set every column of every backed-up table; saved copies are read back and a damaged one is named.
 - `e2e/app.spec.ts` (Playwright) — the built app in Chromium: first start, folder save, reload, search, offline, display name → manifest. Add a case when a change touches startup, storage, the service worker or the editor's save path, rather than reporting it "not browser-tested".
 - `src/db/vendorIntegrity.test.ts` — SHA-256 pins for the vendored SQLite engine.
+- `src/db/renames.test.ts`, `tagRewrites.test.ts`, `health.test.ts` — every bulk rewrite (entity renames → [[links]], stakeholders and Waiting on; tag rename/merge/delete; Data Health fixes): only the intended text changes, code is skipped, `updated_at` is kept, a failure part-way changes nothing.
+- `src/db/lifecycle.test.ts` — Trash round trips for every type (a project with its tasks, log and metrics), expiry, Mark Complete / Reopen, task status lines, Dashboard timestamps, search after each step.
+- `src/db/migrations.test.ts` — upgrading from the first schema with data keeps every row (foreign keys off while tables are rebuilt); `REQUIRED_COLUMNS` repairs a database missing a column.
+- When adding a safeguard, prove its test by breaking the safeguard once and watching the test fail.
 - `src/lib/*.test.ts` — pure logic (tags, wiki links, dates, metrics, review rules, snapshot retention, data guard).
 
 `build-and-package.sh` runs the dependency checks and tests before building.

@@ -213,7 +213,7 @@ test('a weekly report runs from a preset, takes comments, is kept as sent and co
 
   await page.getByRole('button', { name: 'Run Weekly to management' }).click()
   await expect(page.getByLabel('Red One')).toHaveValue('Signed the DPA')
-  await page.getByLabel('Amber One').fill('Waiting on budget')
+  await page.getByLabel('Amber One').fill('Waiting on budget <img src=x onerror="window.__pwned=1"> [x](javascript:window.__pwned=2)')
   await expect(page.getByText('Waiting on budget').last()).toBeVisible()
   await page.getByRole('button', { name: 'Finish & save' }).click()
   await expect(page.getByText('kept as sent')).toBeVisible()
@@ -242,6 +242,9 @@ test('a weekly report runs from a preset, takes comments, is kept as sent and co
   expect(clip.html).not.toContain('**')
   expect(clip.text).toContain('Status: Red One status')
   expect(clip.text).not.toContain('**')
+  // Text typed into a report never carries anything active into the email
+  expect(clip.html).not.toMatch(/onerror|javascript:|<script/i)
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
 
   // Search finds the finished report
   await page.goto('/search?q=budget')
@@ -411,4 +414,60 @@ test('4.2: palette order, done for today, project header, link dialog over fulls
   await expect(linkDialog).toBeVisible()
   await linkDialog.getByLabel('URL').click()
   await expect(linkDialog.getByLabel('URL')).toBeFocused()
+})
+
+test('renames reach every record and the saved file; a deleted project comes back whole from the Trash', async ({ page }) => {
+  await startFresh(page)
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [{ id: 10, type: 'product_area', label: 'Third Party', sort_order: 0, color: '' }],
+    contacts: [], savedViews: [], trash: [], journalEntries: [],
+    projects: [{ id: 1, work_item: 'Vendor Review', work_desc: '', rag_status: 'Green', latest_status: '', stakeholders: '[]', product_area_id: 10,
+      tags: '["vendor-risk"]', outcome: 'o', business_value: 'b', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00' }],
+    tasks: [{ id: 1, project_id: 1, title: 'Chase supplier', description: '', status: 'open', notes: 'raised in #vendor-risk', tags: '[]', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00' }],
+    workLogEntries: [{ id: 1, project_id: 1, note: 'Discussed #vendor-risk and #vendor-risks', is_system: 0, created_at: '2026-01-06 09:00:00' }],
+    notebookPages: [{ id: 1, title: 'Plans', body: 'Next for [[Vendor Review]]; code `[[Vendor Review]]`', created_at: '2026-01-06 09:00:00', updated_at: '2026-01-06 09:00:00' }],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+  const saved = () => readFolderJson(page, 'myworker-data.json')
+
+  // Tag rename on the Tags screen reaches fields and inline #tags (not a longer tag)
+  await page.goto('/tags?tag=vendor-risk')
+  await page.getByRole('button', { name: 'Rename / merge' }).click()
+  const input = page.getByRole('dialog').getByRole('combobox')
+  await input.fill('supplier risk')
+  await input.press('Enter')
+  await expect(page.getByText(/Renamed .* records? updated/)).toBeVisible()
+  await expect.poll(async () => (await saved())?.workLogEntries?.[0]?.note).toBe('Discussed #supplier-risk and #vendor-risks')
+  const afterTag = await saved()
+  expect(afterTag.projects[0].tags).toBe('["supplier-risk"]')
+  expect(afterTag.tasks[0].notes).toBe('raised in #supplier-risk')
+
+  // Project rename in the Edit dialog rewrites [[links]] (not inside code)
+  await page.goto('/projects/1')
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel(/Work Item/).fill('Supplier Review')
+  await page.getByRole('button', { name: 'Save Changes' }).click()
+  await expect.poll(async () => (await saved())?.notebookPages?.[0]?.body)
+    .toBe('Next for [[Supplier Review]]; code `[[Vendor Review]]`')
+
+  // Delete → Trash → Restore brings back the project with its task and log
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete Project' }).click()
+  await page.getByRole('button', { name: 'Move to Trash' }).click()
+  await expect.poll(async () => (await saved())?.projects?.length).toBe(0)
+  expect((await saved()).trash.length).toBe(1)
+  await page.goto('/trash')
+  await page.getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByText('Restored "Supplier Review"')).toBeVisible()
+  await expect.poll(async () => (await saved())?.projects?.length).toBe(1)
+  const restored = await saved()
+  expect(restored.tasks.map((t: { title: string }) => t.title)).toEqual(['Chase supplier'])
+  expect(restored.workLogEntries.map((w: { note: string }) => w.note)).toEqual(['Discussed #supplier-risk and #vendor-risks'])
+  expect(restored.trash).toEqual([])
+  await page.goto('/search?q=chase')
+  await expect(page.getByText('Chase supplier').first()).toBeVisible()
 })
