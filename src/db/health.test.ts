@@ -14,8 +14,8 @@ import * as SQLite from '@/vendor/wa-sqlite/sqlite-api.js'
 import { query, run, setDbForTests, type DbHandle } from './index'
 import { runMigrations } from './migrations'
 import {
-  closeTasksOfArchivedProjects, createNoteForLink, findBrokenLinks, findDuplicateContacts, findEmptyNotes,
-  findOpenTasksInArchivedProjects, findUnusedOptions, repointLinks, trashNotes, unlinkLinks,
+  closeTasksOfArchivedProjects, createNoteForLink, findBrokenLinks, findDoubledQuotes, findDuplicateContacts, findEmptyNotes,
+  findOpenTasksInArchivedProjects, findUnusedOptions, repairDoubledQuotesIn, repointLinks, trashNotes, unlinkLinks,
 } from './health'
 import { getBacklinks } from './notebook'
 import { getTrashItems, restoreFromTrash } from './trash'
@@ -132,5 +132,52 @@ describe('duplicates and unused values', () => {
     await run(`INSERT INTO tasks (id, title, project_id, product_area_id) VALUES (9, 'Area task', NULL, 105)`)
     await run(`INSERT INTO work_log_entries (id, project_id, note) VALUES (3, 1, 'for [[Linked Area]]')`)
     expect((await findUnusedOptions()).map(o => o.label).sort()).toEqual(['Unused Area', 'Unused priority', 'Unused status'])
+  })
+})
+
+describe('quotes damaged by the line-break bug', () => {
+  const DAMAGED = 'Before\n\n> > > > Decision: go\\\n> > with [[Vendor Review]]\n\nAfter'
+  const REPAIRED = 'Before\n\n> Decision: go\\\n> with [[Vendor Review]]\n\nAfter'
+  const NESTED = '> > deliberately nested, no line break'
+
+  beforeEach(async () => {
+    await run(`UPDATE projects SET work_desc = ? WHERE id = 1`, [DAMAGED])
+    await run(`UPDATE tasks SET notes = ? WHERE id = 1`, [DAMAGED])
+    await run(`UPDATE tasks SET updated_at = ? WHERE id = 1`, [OLD])
+    await run(`INSERT INTO notebook_pages (id, title, body, updated_at) VALUES (20, 'Nested', ?, ?), (21, 'Code', ?, ?)`,
+      [NESTED, OLD, '```\n> > a\\\n> b\n```', OLD])
+    await run(`UPDATE journal_entries SET body = ?`, [DAMAGED])
+  })
+
+  it('lists each damaged record with a before / after preview, not today\'s Journal, nested quotes or code', async () => {
+    const found = await findDoubledQuotes()
+    expect(found.map(f => `${f.ref.sourceType}:${f.ref.id}`).sort()).toEqual(['journal:1', 'project:1', 'task:1'])
+    expect(found[0].before).toBe('> > > > Decision: go\\\n> > with [[Vendor Review]]')
+    expect(found[0].after).toBe('> Decision: go\\\n> with [[Vendor Review]]')
+  })
+
+  it('repairs only the chosen records, keeping their dates and links', async () => {
+    expect(await repairDoubledQuotesIn([{ sourceType: 'task', id: 1 }, { sourceType: 'journal', id: 1 }])).toBe(2)
+    expect((await query(`SELECT notes, updated_at FROM tasks WHERE id = 1`))[0]).toEqual({ notes: REPAIRED, updated_at: OLD })
+    expect((await query(`SELECT body FROM journal_entries WHERE id = 1`))[0].body).toBe(REPAIRED)
+    expect((await query(`SELECT work_desc FROM projects WHERE id = 1`))[0].work_desc).toBe(DAMAGED)
+    expect((await findDoubledQuotes()).map(f => `${f.ref.sourceType}:${f.ref.id}`)).toEqual(['project:1'])
+    expect((await findBrokenLinks()).map(b => b.name)).not.toContain('Vendor Review')
+  })
+
+  it('never rewrites today\'s or future Journal entries, even when asked', async () => {
+    expect(await repairDoubledQuotesIn([{ sourceType: 'journal', id: 2 }, { sourceType: 'journal', id: 3 }])).toBe(0)
+    expect((await query(`SELECT body FROM journal_entries WHERE id IN (2, 3)`)).map(r => r.body)).toEqual([DAMAGED, DAMAGED])
+  })
+
+  it('a deliberately nested quote and code are never changed, even if chosen', async () => {
+    expect(await repairDoubledQuotesIn([{ sourceType: 'note', id: 20 }, { sourceType: 'note', id: 21 }])).toBe(0)
+    expect((await query(`SELECT body FROM notebook_pages WHERE id = 20`))[0].body).toBe(NESTED)
+  })
+
+  it('a repair that fails part-way changes nothing', async () => {
+    await run(`CREATE TRIGGER fail_journal BEFORE UPDATE OF body ON journal_entries BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+    await expect(repairDoubledQuotesIn([{ sourceType: 'task', id: 1 }, { sourceType: 'journal', id: 1 }])).rejects.toThrow(/disk full/)
+    expect((await query(`SELECT notes FROM tasks WHERE id = 1`))[0].notes).toBe(DAMAGED)
   })
 })

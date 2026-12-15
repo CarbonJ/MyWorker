@@ -509,3 +509,44 @@ test('markdown: a line break in a quote saves once, pasted Markdown arrives form
   await expect(journal(page).locator('blockquote blockquote')).toHaveCount(0)
   await expect(journal(page).locator('li li')).toHaveText('nested')
 })
+
+test('Data Health finds quotes nested by the old line-break bug and fixes the chosen ones', async ({ page }) => {
+  await startFresh(page)
+  const page1 = { id: 1, title: 'Decisions', body: 'Intro\n\n> > > > Go ahead\\\n> > with [[Contracts]]\n\nEnd', created_at: '2026-01-06 09:00:00', updated_at: '2026-01-06 09:00:00' }
+  const page2 = { id: 2, title: 'Meeting', body: '> > Agreed\\\n> today', created_at: '2026-01-07 09:00:00', updated_at: '2026-01-07 09:00:00' }
+  const page3 = { id: 3, title: 'Contracts', body: '> > nested on purpose', created_at: '2026-01-08 09:00:00', updated_at: '2026-01-08 09:00:00' }
+  const backup = {
+    version: 3, appVersion: '0.0.0', dropdownOptions: [], contacts: [], savedViews: [], trash: [], journalEntries: [],
+    projects: [], tasks: [], workLogEntries: [], notebookPages: [page1, page2, page3],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+  const pages = async () => (await readFolderJson(page, 'myworker-data.json'))?.notebookPages as { id: number, body: string, updated_at: string }[] | undefined
+
+  await page.goto('/health')
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Quotes nested by mistake' }) })
+  await expect(section.getByRole('listitem')).toHaveCount(2)
+  // Preview: now and fixed
+  await expect(section.locator('pre').filter({ hasText: /^> > > > Go ahead/ })).toBeVisible()
+  await expect(section.locator('pre').filter({ hasText: /^> Go ahead/ })).toBeVisible()
+
+  // Fix one: only that note changes, its date is kept
+  await section.getByRole('listitem').filter({ hasText: 'Meeting' }).getByRole('button', { name: 'Fix' }).click()
+  await expect(page.getByText('Fixed the quote in “Meeting”')).toBeVisible()
+  await expect.poll(async () => (await pages())?.find(p => p.id === 2)?.body).toBe('> Agreed\\\n> today')
+  expect((await pages())!.find(p => p.id === 2)!.updated_at).toBe('2026-01-07 09:00:00')
+  expect((await pages())!.find(p => p.id === 1)!.body).toBe(page1.body)
+  await expect(section.getByRole('listitem')).toHaveCount(1)
+
+  // Fix all: the other one too; the deliberate nesting (no line break) is never touched
+  await section.getByRole('button', { name: 'Fix all' }).click()
+  await expect.poll(async () => (await pages())?.find(p => p.id === 1)?.body).toBe('Intro\n\n> Go ahead\\\n> with [[Contracts]]\n\nEnd')
+  expect((await pages())!.find(p => p.id === 3)!.body).toBe(page3.body)
+  await expect(section.getByText('Nothing to fix.')).toBeVisible()
+
+  // The fixed note shows one quote level
+  await page.goto('/notebook?page=1')
+  await expect(page.locator('.ProseMirror blockquote')).toHaveCount(1)
+})

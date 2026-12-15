@@ -7,13 +7,13 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CheckCircle2, RefreshCw, Link2Off, FileWarning, ImageOff, ChevronDown, ChevronRight, ListChecks } from 'lucide-react'
+import { CheckCircle2, RefreshCw, Link2Off, FileWarning, ImageOff, ChevronDown, ChevronRight, ListChecks, TextQuote } from 'lucide-react'
 import {
   findBrokenLinks, repointLinks, unlinkLinks, createNoteForLink,
   findOpenTasksInArchivedProjects, closeTasksOfArchivedProjects,
   findEmptyNotes, trashNotes, findDuplicateContacts, findUnusedOptions, findSimilarTags, mergeTags,
-  findSpacedTags, hyphenateSpacedTags, findMissingImages,
-  type BrokenLink, type MissingImage, type ArchivedOpenTask, type EmptyNote, type DuplicateContacts, type UnusedOption, type SimilarTags,
+  findSpacedTags, hyphenateSpacedTags, findMissingImages, findDoubledQuotes, repairDoubledQuotesIn,
+  type DoubledQuote, type BrokenLink, type MissingImage, type ArchivedOpenTask, type EmptyNote, type DuplicateContacts, type UnusedOption, type SimilarTags,
 } from '@/db/health'
 import { deleteDropdownOption } from '@/db/dropdownOptions'
 import { getAssetsFolderName } from '@/db/assets'
@@ -43,6 +43,7 @@ interface Report {
   leftovers: FolderLeftover[]
   /** Active projects missing an Outcome or Business Value */
   unfocused: Project[]
+  doubledQuotes: DoubledQuote[]
 }
 
 const OPTION_LABEL: Record<UnusedOption['type'], string> = { priority: 'Priority', product_area: 'Area', project_status: 'Status' }
@@ -93,14 +94,15 @@ export default function DataHealthPage() {
 
   const load = useCallback(async () => {
     try {
-      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, projects, missingImages] = await Promise.all([
+      const [brokenLinks, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, projects, missingImages, doubledQuotes] = await Promise.all([
         findBrokenLinks(), findOpenTasksInArchivedProjects(), findEmptyNotes(), findDuplicateContacts(),
         findUnusedOptions(), findSimilarTags(), findSpacedTags(), listFolderLeftovers().catch(() => []), getAllProjects(),
         findMissingImages().catch(err => { console.error('[MyWorker] Missing-image check failed', err); return null }),
+        findDoubledQuotes(),
       ])
       const unfocused = projects.filter(p => missingFocus(p).length > 0)
         .sort((a, b) => a.workItem.localeCompare(b.workItem, undefined, { sensitivity: 'base' }))
-      setReport({ brokenLinks, missingImages, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, unfocused })
+      setReport({ brokenLinks, missingImages, archivedTasks, emptyNotes, duplicates, unusedOptions, similarTags, spacedTags, leftovers, unfocused, doubledQuotes })
     } catch (err) {
       toast.error(`Data Health check failed: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -136,7 +138,7 @@ export default function DataHealthPage() {
   const missingImages = report.missingImages ?? []
   const issues = brokenLinks.length + missingImages.length + report.archivedTasks.length + report.emptyNotes.length +
     report.duplicates.length + report.unusedOptions.length + report.similarTags.length + report.spacedTags.length + report.leftovers.length +
-    report.unfocused.length
+    report.unfocused.length + report.doubledQuotes.length
 
   const rowBtn = 'text-left text-sm hover:underline truncate'
 
@@ -227,6 +229,44 @@ export default function DataHealthPage() {
           <datalist id="health-entity-names">
             {entities.map(e => <option key={`${e.type}-${e.id}`} value={e.name} />)}
           </datalist>
+        </Section>
+
+        {/* ── Quotes damaged by the line-break bug ── */}
+        <Section icon={TextQuote} title="Quotes nested by mistake" count={report.doubledQuotes.length}
+          hint="Before 4.2.2, a line break (Shift+Enter) inside a quote was saved one quote level deeper each time, so the quote showed inside itself. Fixing brings the quote back to one level; the words, links and dates are kept. A quote you nested on purpose can look the same — check the preview, and fix only the ones that are wrong. Today's Journal is left alone."
+          actions={
+            <Button size="sm" variant="outline" className="h-7 text-xs" disabled={busy}
+              onClick={() => fix(() => repairDoubledQuotesIn(report.doubledQuotes.map(q => q.ref)), `Fixed quotes in ${plural(report.doubledQuotes.length, 'record')}`)}>
+              Fix all
+            </Button>
+          }>
+          <ul className="divide-y">
+            {report.doubledQuotes.map(q => {
+              const Icon = ENTITY_ICONS[q.ref.sourceType]
+              return (
+                <li key={`${q.ref.sourceType}-${q.ref.id}`} className="py-2 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Icon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <button type="button" className={rowBtn} onClick={() => navigate(recordRoute(q.ref))}>{q.ref.title}</button>
+                    <Button size="sm" variant="ghost" className="ml-auto h-7 text-xs shrink-0" disabled={busy}
+                      onClick={() => fix(() => repairDoubledQuotesIn([q.ref]), `Fixed the quote in “${q.ref.title}”`)}>
+                      Fix
+                    </Button>
+                  </div>
+                  <div className="pl-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-0.5">Now</div>
+                      <pre className="text-xs font-mono whitespace-pre-wrap break-words rounded border bg-muted/40 px-2 py-1">{q.before}</pre>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-0.5">Fixed</div>
+                      <pre className="text-xs font-mono whitespace-pre-wrap break-words rounded border bg-muted/40 px-2 py-1">{q.after}</pre>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         </Section>
 
         {/* ── Missing images ── */}

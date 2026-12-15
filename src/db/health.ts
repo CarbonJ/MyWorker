@@ -18,6 +18,7 @@ import { findWikiEntity, findWikiLinks, replaceWikiLink, unlinkWikiLink, wikiLin
 import type { DropdownType } from '@/types'
 import { listAssetFilenames, parseAssetRefs } from './assets'
 import { codeRanges } from '@/lib/markdownEscapes'
+import { doubledQuotePreview, repairDoubledQuotes } from '@/lib/quoteRepair'
 
 /** wikiLinkKey of every [[link]] target written anywhere. */
 async function linkedKeys(): Promise<Set<string>> {
@@ -360,4 +361,48 @@ export async function mergeTags(names: string[], into: string): Promise<number> 
   let changed = 0
   for (const name of names) if (tagKey(name) !== tagKey(into)) changed += await renameTag(name, into)
   return changed
+}
+
+// ── Quotes damaged by the line-break save bug ────────────────────────────
+
+export interface DoubledQuote {
+  ref: TagRef
+  /** The first damaged quote in the record, before and after repair. */
+  before: string
+  after: string
+}
+
+/**
+ * Records with a quote damaged by the 3.32.0 – 4.2.1 line-break bug (a quote
+ * with a line break saved one level deeper on every save; src/lib/quoteRepair.ts).
+ * Today's and future Journal entries are left out, as for every fix here.
+ */
+export async function findDoubledQuotes(): Promise<DoubledQuote[]> {
+  const skip = skipCurrentJournal(await currentJournalIds())
+  const found: DoubledQuote[] = []
+  for (const src of SOURCES) {
+    const where = src.textColumns.map(c => `${c} LIKE '%>%'`).join(' OR ')
+    for (const row of await query(`SELECT * FROM (${src.select}) WHERE ${where}`)) {
+      if (skip(src.type, row.id as number)) continue
+      for (const col of src.textColumns) {
+        const preview = doubledQuotePreview((row[col] as string | null) ?? '')
+        if (preview) {
+          found.push({ ref: refTo(src.type, row), ...preview })
+          break
+        }
+      }
+    }
+  }
+  return found.sort((a, b) => b.ref.date.localeCompare(a.ref.date))
+}
+
+/**
+ * Bring the damaged quotes in these records back to one level. Only the chosen
+ * records change (never today's or future Journal entries); dates are kept.
+ * Returns the number of records changed.
+ */
+export async function repairDoubledQuotesIn(records: Pick<TagRef, 'sourceType' | 'id'>[]): Promise<number> {
+  const chosen = new Set(records.map(r => `${r.sourceType}:${r.id}`))
+  const current = skipCurrentJournal(await currentJournalIds())
+  return rewriteRecords(repairDoubledQuotes, undefined, (type, id) => !chosen.has(`${type}:${id}`) || current(type, id))
 }

@@ -14,6 +14,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { editorMarkdown, markdownExtensions } from './markdownExtensions'
+import { repairDoubledQuotes } from '@/lib/quoteRepair'
 
 const editors: Editor[] = []
 afterEach(() => { while (editors.length) editors.pop()!.destroy() })
@@ -159,6 +160,15 @@ describe('markdown round trip', () => {
     expect(saved.trimEnd()).toBe(note)
     for (let i = 0; i < 5; i++) saved = save(saved)
     expect(saved.trimEnd()).toBe(note)
+  })
+
+  it('a quote damaged by the old line-break bug loads nested; repaired, it loads as one quote and saves unchanged', () => {
+    for (const damaged of ['> > a\\\n> b', '> > > > a\\\n> > b', '> > a\\\n> > b', '> - > a\\\n>   b']) {
+      expect(load(damaged).getHTML().match(/<blockquote>/g)!.length, damaged).toBeGreaterThan(1)
+      const repaired = repairDoubledQuotes(damaged)
+      expect(load(repaired).getHTML().match(/<blockquote>/g), damaged).toHaveLength(1)
+      expect(save(repaired).trimEnd()).toBe(repaired)
+    }
   })
 
   it('escapes only a < that could start HTML', () => {
