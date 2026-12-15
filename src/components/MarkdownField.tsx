@@ -7,7 +7,6 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
 import { Label } from '@/components/ui/label'
 import type { WikiEntity } from '@/types'
 import { Maximize2, Fullscreen, Minimize2, Bold, Italic, Heading1, Heading2, Heading3, Pilcrow, Code2, Highlighter, Strikethrough, Code, Link2, Quote, ListChecks, List, ListOrdered } from 'lucide-react'
@@ -20,7 +19,7 @@ import { entityRoute } from '@/lib/wikiRoutes'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { useTagNames } from '@/hooks/useTagNames'
 import { LinkDialog, type LinkDraft } from '@/components/LinkDialog'
-import { isAppClipboardHtml } from '@/lib/richCopy'
+import { MarkdownTextPaste } from '@/tiptap/pasteMarkdown'
 
 const ENTITY_LABEL: Record<WikiEntity['type'], string> = { page: 'Note', project: 'Project', contact: 'Contact', area: 'Area' }
 
@@ -118,9 +117,8 @@ const NoSpellcheckUrlsExtension = Extension.create({
   },
 })
 
-// Paste plain text as block-level markdown so bullets, headings, etc. parse correctly
-// instead of landing as a plain paragraph and getting characters escaped on serialization.
-// Shift+paste bypasses this for literal plain-text paste (standard browser behaviour).
+// Pasted images are saved to the assets folder. Pasted text is read as Markdown by
+// MarkdownTextPaste (src/tiptap/pasteMarkdown.ts), which comes after this.
 const MarkdownBlockPasteExtension = Extension.create({
   name: 'markdownBlockPaste',
   addProseMirrorPlugins() {
@@ -129,7 +127,7 @@ const MarkdownBlockPasteExtension = Extension.create({
       new Plugin({
         key: new PluginKey('markdownBlockPaste'),
         props: {
-          handlePaste: (view, event) => {
+          handlePaste: (_view, event) => {
             // Image paste takes priority: store the file in the assets folder and
             // insert an inline asset image node. Requires a storage folder (Edge/Chrome).
             const items = event.clipboardData?.items
@@ -153,18 +151,8 @@ const MarkdownBlockPasteExtension = Extension.create({
                 return true
               }
             }
-            // Copied from the app's own editors or rendered text: paste its HTML, which
-            // keeps the formatting (its plain text has no Markdown). See src/lib/richCopy.ts.
-            if (isAppClipboardHtml(event.clipboardData?.getData('text/html'))) return false
-            const text = event.clipboardData?.getData('text/plain')
-            if (!text) return false
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const html = (editor.storage as any).markdown.parser.parse(text)
-            const el = document.createElement('div')
-            el.innerHTML = html
-            const slice = PMDOMParser.fromSchema(view.state.schema).parseSlice(el, { preserveWhitespace: true })
-            view.dispatch(view.state.tr.replaceSelection(slice))
-            return true
+            // Text (Markdown, or the app's own formatted copies) is MarkdownTextPaste's
+            return false
           },
         },
       }),
@@ -304,6 +292,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       ...markdownExtensions(),
       Placeholder.configure({ placeholder: placeholder ?? '' }),
       MarkdownBlockPasteExtension,
+      MarkdownTextPaste,
       NoSpellcheckUrlsExtension,
       ...(enableWikiLinks ? [wikiLinkExtension] : []),
     ],

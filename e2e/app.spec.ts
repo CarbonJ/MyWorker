@@ -471,3 +471,41 @@ test('renames reach every record and the saved file; a deleted project comes bac
   await page.goto('/search?q=chase')
   await expect(page.getByText('Chase supplier').first()).toBeVisible()
 })
+
+test('markdown: a line break in a quote saves once, pasted Markdown arrives formatted, and both survive a reload', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await startFresh(page)
+  const body = async () => ((await readFolderJson(page, 'myworker-data.json'))?.journalEntries?.[0]?.body ?? '').trimEnd()
+
+  // Shift+Enter inside a quote (4.2.2: saved as "> > quoted", one more level each save)
+  await page.goto('/digest')
+  await journal(page).click()
+  await page.keyboard.type('> quoted')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('more')
+  await expect.poll(body).toBe('> quoted\\\n> more')
+
+  // Saving again (an edit after a reload) leaves it as it is
+  await page.reload()
+  await expect(journal(page).locator('blockquote')).toContainText('quoted')
+  await expect(journal(page).locator('blockquote blockquote')).toHaveCount(0)
+  await journal(page).locator('blockquote').click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('after')
+  await expect.poll(body).toBe('> quoted\\\n> more\n\nafter')
+
+  // Plain-text Markdown from another app pastes formatted, lines kept, nothing nested
+  await page.keyboard.press('Enter')
+  await page.evaluate(() => navigator.clipboard.writeText('- one\n- two\n  - nested\n\n> pasted\n> quote\n\nDana Lee\n12 Main St'))
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect(journal(page).locator('li li')).toHaveText('nested')
+  await expect.poll(body).toBe('> quoted\\\n> more\n\nafter\n\n- one\n- two\n  - nested\n\n> pasted\\\n> quote\n\nDana Lee\\\n12 Main St')
+
+  // Shown the same way after a reload
+  await page.reload()
+  await expect(journal(page).locator('blockquote')).toHaveCount(2)
+  await expect(journal(page).locator('blockquote blockquote')).toHaveCount(0)
+  await expect(journal(page).locator('li li')).toHaveText('nested')
+})

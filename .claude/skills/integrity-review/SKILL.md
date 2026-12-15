@@ -29,6 +29,8 @@ npm audit --omit=dev --audit-level=high
 
 Guards that live in the test suite — keep them passing, never loosen them to make a change pass:
 - `src/tiptap/markdownRoundTrip.test.ts` — real editor (happy-dom): every saved note is stable on re-save, keeps every word, and fragile patterns come back exact.
+- `src/tiptap/pasteMarkdown.test.ts` — pasted plain text through the real paste handler: Markdown arrives formatted and saves stably, lines kept, app copies and HTML left to the HTML paste.
+- `src/components/WikiLinkContent.test.ts` — read-only rendering: links, missing links, tags, code, images; no script, `javascript:` links or opener access.
 - `src/db/backupCoverage.test.ts` — every table is backed up and restored.
 - `src/db/backupValidation.test.ts` — bad, newer-format or newer-app files are refused before anything is touched.
 - `src/db/restoreDrill.test.ts` — a saved file restores into an empty database (real engine, real restore code) and saves again identically; the fixture must set every column of every backed-up table; saved copies are read back and a damaged one is named.

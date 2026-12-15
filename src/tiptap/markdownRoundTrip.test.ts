@@ -63,6 +63,25 @@ const EXACT = [
   '5 < 6 and 7 > 3',
   'a -> b',
   'x &lt;div> y',
+  // A line break (Shift+Enter) inside a quote or list (4.2.2: "> a" gained a "> " every save)
+  '> a\\\n> b',
+  '- a\\\n  b',
+  '1. a\\\n   b',
+  '- [ ] a\\\n  b',
+  '> - a\\\n>   b\n> - c',
+  '> **a**\\\n> *b*',
+  'x\\\ny\\\nz',
+  '> a\\\n> \u00A0\n\nafter',
+  '- a\\\n  \u00A0\n- b',
+  // Patterns together, as real notes have them
+  '> **Note:** see [[Budget Review]] and #risk-log',
+  '> - quoted list\n> - with **bold**',
+  '## Plan for [[Budget Review]] #q3',
+  '1. one\n   - nested bullet\n2. two',
+  '| [[Vendor Review]] | #risk-log |\n| --- | --- |\n| **bold** | `code [[x]]` |',
+  '- **Owner:** [[Dana Lee]]\n- *Due:* ==Friday==',
+  '> quote\n\n- list after quote\n\n```\ncode after list\n```',
+  '- [x] ~~done~~ [[Old Project]]',
 ]
 
 /** Any reformatting is allowed, but must be stable and keep every word. */
@@ -87,6 +106,8 @@ const CORPUS = [
   '> quote\n>\n> para two',
   '50% done, #123 issue, email@example.com',
   '[ ] not a task',
+  // A nested checklist is saved with a blank line between items (displays the same)
+  '- [ ] Call [[Dana Lee]] about #vendor-risk\n  - [ ] sub with `code`',
 ]
 
 describe('markdown round trip', () => {
@@ -98,6 +119,46 @@ describe('markdown round trip', () => {
     const once = save(md)
     expect(save(once)).toBe(once)
     expect(words(once)).toBe(words(md))
+  })
+
+  it('a long note mixing everything is unchanged after many saves', () => {
+    // Written as the editor saves it (a nested checklist has blank lines between items)
+    const note = [
+      '# Vendor review',
+      '',
+      '**Owner:** [[Dana Lee]] · #vendor-risk #q3',
+      '',
+      '> **Decision:** go ahead\\',
+      '> with conditions',
+      '',
+      '- [ ] Send [[Budget Review]] pack\\',
+      '  by Friday',
+      '',
+      '  - [ ] attach `contract_v2.pdf`',
+      '',
+      '- [x] ~~Call legal~~',
+      '',
+      '1. First, *then*',
+      '2. ==Second==',
+      '',
+      '| Risk | Owner |',
+      '| --- | --- |',
+      '| **High** | [[Dana Lee]] |',
+      '',
+      '```',
+      'const x = "[[not a link]] #not-a-tag"',
+      '```',
+      '',
+      '![chart](asset://chart.png?w=400)',
+      '',
+      '\u00A0',
+      '',
+      'Cost: 5 < 6, a -> b, snake_case',
+    ].join('\n')
+    let saved = save(note)
+    expect(saved.trimEnd()).toBe(note)
+    for (let i = 0; i < 5; i++) saved = save(saved)
+    expect(saved.trimEnd()).toBe(note)
   })
 
   it('escapes only a < that could start HTML', () => {

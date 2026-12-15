@@ -1,5 +1,5 @@
 /**
- * Fixes two ways tiptap-markdown 0.9 changes text when it saves markdown.
+ * Fixes the ways tiptap-markdown 0.9 changes text when it saves markdown.
  *
  * 1. Lost delimiters: it dropped the opening delimiter of bold/italic/highlight
  *    text at the start of a list item, task, quote or heading: "- **Title**"
@@ -16,7 +16,11 @@
  *    placeholders are removed again (updateDOM), so the editor shows plain empty
  *    lines and the read-only views show a blank line.
  *
- * 3. Over-escaped HTML characters: every < and > was saved as &lt; / &gt;,
+ * 3. Doubled prefixes: a line break inside a quote or list item was saved with
+ *    the quote marker or indent twice ("> > a"), adding another level on every
+ *    save. Line breaks are written as text (see nodes.hardBreak below).
+ *
+ * 4. Over-escaped HTML characters: every < and > was saved as &lt; / &gt;,
  *    so "5 < 6" and "->" read badly in the raw text and the Markdown copy.
  *    Only a "<" that could start an HTML tag or comment (<div>, </p>, <!--)
  *    needs it, since other markdown viewers (Obsidian) render raw HTML.
@@ -117,9 +121,15 @@ export const MarkdownSerializerFix = Extension.create({
       }
       const hardBreak = nodes.hardBreak
       nodes.hardBreak = (state, node, parent, index) => {
-        if (!isTrailingBreak(parent, index)) return hardBreak(state, node, parent, index)
-        state.write('\\\n')
-        if (index === parent.childCount - 1) state.write(BLANK_LINE)
+        // Tables keep tiptap-markdown's own handling
+        if ((state as unknown as { inTable?: boolean }).inTable) return hardBreak(state, node, parent, index)
+        // Written as text, not with write(): write() inside a paragraph leaves the
+        // start-of-line flag set, so the quote marker or list indent was written
+        // twice ("> a" + break became "> > a", growing on every save; "- a" became
+        // "-   a"). As text, each following line gets its "> " or indent once.
+        if (!isTrailingBreak(parent, index)) { state.text('\\\n', false); return }
+        state.text('\\\n', false)
+        if (index === parent.childCount - 1) state.text(BLANK_LINE, false)
       }
       nodes.text = (state, node) => {
         state.text(escapeHtmlStart(node.text ?? ''))
