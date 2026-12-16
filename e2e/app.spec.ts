@@ -107,6 +107,8 @@ test('the Journal: clicking its date opens a calendar that jumps to any past day
   await expect(page.locator('.journal-has-entry')).toContainText('14')
   await page.getByRole('button', { name: 'Today' }).last().click()
   await expect(journal(page)).toContainText('Written today')
+  // Weeks start on Monday (the default setting), as in every date picker
+  await expect(page.locator('thead th').first()).toHaveText(/^Mo/)
   // Reopens on this month, with today marked
   await page.getByTitle('Pick a date').click()
   await expect(page.locator('.journal-has-entry')).toHaveCount(1)
@@ -115,6 +117,17 @@ test('the Journal: clicking its date opens a calendar that jumps to any past day
   if (tomorrow.getDate() !== 1) {
     await expect(page.getByRole('button', { name: new RegExp(`${tomorrow.toLocaleDateString('en-US', { month: 'long' })} ${tomorrow.getDate()}(st|nd|rd|th)?, `) })).toBeDisabled()
   }
+
+  // With weeks starting on Sunday, the Journal's and the task form's pickers both follow it
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => localStorage.setItem('myworker:week-start', 'sunday'))
+  await page.reload()
+  await page.getByTitle('Pick a date').click()
+  await expect(page.locator('thead th').first()).toHaveText(/^Su/)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+Shift+KeyT')
+  await page.getByRole('dialog').locator('button:has(svg.lucide-calendar)').last().click()
+  await expect(page.locator('thead th').first()).toHaveText(/^Su/)
 })
 
 test('the display name reaches the tab title and the installed-app manifest', async ({ page }) => {

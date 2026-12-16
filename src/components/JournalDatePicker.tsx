@@ -12,7 +12,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { getJournalDates } from '@/db/journal'
 import { loadFailed } from '@/lib/loadFailed'
 import { localToday, toLocalDateString } from '@/lib/utils'
-import { loadWeekStartDay } from '@/lib/week'
 
 const asDate = (d: string) => new Date(`${d}T12:00:00`)
 
@@ -62,7 +61,6 @@ export function JournalDatePicker({ date, label, onChange }: {
           startMonth={startMonth}
           endMonth={today}
           disabled={{ after: today }}
-          weekStartsOn={loadWeekStartDay()}
           modifiers={{ hasEntry: entryDates.map(asDate) }}
           modifiersClassNames={{
             hasEntry: "journal-has-entry [&>button]:relative [&>button]:after:content-[''] [&>button]:after:absolute [&>button]:after:bottom-1 [&>button]:after:left-1/2 [&>button]:after:-translate-x-1/2 [&>button]:after:h-1 [&>button]:after:w-1 [&>button]:after:rounded-full [&>button]:after:bg-current [&>button]:after:opacity-70",

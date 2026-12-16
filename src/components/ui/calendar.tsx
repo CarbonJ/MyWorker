@@ -1,14 +1,17 @@
 import * as React from 'react'
 import { DayPicker } from 'react-day-picker'
 import { cn } from '@/lib/utils'
+import { loadWeekStartDay } from '@/lib/week'
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
 // fixedWeeks: always six rows, so the picker keeps one height from month to month
-// and the prev/next buttons don't move under the pointer.
-function Calendar({ className, classNames, showOutsideDays = true, fixedWeeks = true, ...props }: CalendarProps) {
+// and the prev/next buttons don't move under the pointer. Weeks start on the
+// day chosen in Settings → General, like the Calendar screen.
+function Calendar({ className, classNames, showOutsideDays = true, fixedWeeks = true, weekStartsOn, ...props }: CalendarProps) {
   return (
     <DayPicker
+      weekStartsOn={weekStartsOn ?? loadWeekStartDay()}
       showOutsideDays={showOutsideDays}
       fixedWeeks={fixedWeeks}
       className={cn('p-3 w-[17rem]', className)}
