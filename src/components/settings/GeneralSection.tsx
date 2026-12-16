@@ -101,7 +101,7 @@ export function GeneralSection() {
         <p className="text-sm">Today: <span className="font-medium tabular-nums">{formatYmd(localToday(), dateFormat)}</span></p>
       </Group>
 
-      <Group title="Time format" hint="Work log entries, the Daily Digest, Weekly and Monthly reports, the Trash and the problem log.">
+      <Group title="Time format" hint="Work log entries, the Journal, Weekly and Monthly reports, the Trash and the problem log.">
         <Choice label="Time format" value={timeFormat} onChange={changeTimeFormat}
           options={[['12h', '12-hour'], ['24h', '24-hour']] as const} />
         <p className="text-sm">Now: <span className="font-medium tabular-nums">{formatTime(new Date(), timeFormat)}</span></p>

@@ -28,7 +28,7 @@ export const ENTITY_ICONS = {
 /** Screens (the nav bar and the command palette's "Go to" list). */
 export const SCREEN_ICONS = {
   projects: ENTITY_ICONS.project,
-  digest: ENTITY_ICONS.journal,
+  journal: ENTITY_ICONS.journal,
   notebook: ENTITY_ICONS.note,
   contacts: ENTITY_ICONS.contact,
   tags: ENTITY_ICONS.tag,

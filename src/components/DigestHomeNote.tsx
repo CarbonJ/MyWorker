@@ -24,7 +24,7 @@ async function loadHomePage(): Promise<NotebookPage | null> {
   return legacy
 }
 
-/** Daily Digest "Home" panel: one chosen notebook page, shown read-only every day. */
+/** The Journal's "Home" panel: one chosen notebook page, shown read-only every day. */
 export function DigestHomeNote() {
   const navigate = useNavigate()
   const [page, setPage] = useState<NotebookPage | null>(null)

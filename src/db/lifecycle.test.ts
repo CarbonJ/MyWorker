@@ -20,7 +20,7 @@ import { addWorkLogEntry, deleteWorkLogEntry, updateWorkLogEntry } from './workL
 import { addMetric, deleteMetric } from './metrics'
 import { createNotebookPage, deleteNotebookPage, getBacklinks } from './notebook'
 import { createContact, deleteContact } from './contacts'
-import { saveJournalEntry, getJournalEntry } from './journal'
+import { saveJournalEntry, getJournalEntry, getJournalDates } from './journal'
 import { deleteFromTrash, emptyTrash, getTrashItems, purgeExpiredTrash, restoreFromTrash, TRASH_DAYS } from './trash'
 import { searchAll } from './search'
 
@@ -277,5 +277,13 @@ describe('the Journal', () => {
     await saveJournalEntry('2026-02-02', '   \n ')
     expect(await count('journal_entries')).toBe(0)
     expect(await found('afternoon')).toEqual([])
+  })
+
+  it('lists the days that have an entry, oldest first, for the date picker', async () => {
+    await saveJournalEntry('2026-03-10', 'later')
+    await saveJournalEntry('2025-12-31', 'earlier')
+    await saveJournalEntry('2026-01-05', 'gone')
+    await saveJournalEntry('2026-01-05', '')
+    expect(await getJournalDates()).toEqual(['2025-12-31', '2026-03-10'])
   })
 })

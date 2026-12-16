@@ -25,7 +25,7 @@ import { followSystemTheme, setThemeMode, THEME_EVENT } from '@/lib/theme'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Projects', icon: SCREEN_ICONS.projects },
-  { to: '/digest', label: 'Digest', icon: SCREEN_ICONS.digest },
+  { to: '/journal', label: 'Journal', icon: SCREEN_ICONS.journal },
   { to: '/notebook', label: 'Notebook', icon: SCREEN_ICONS.notebook },
   { to: '/contacts', label: 'Contacts', icon: SCREEN_ICONS.contacts },
   { to: '/tags', label: 'Tags', icon: SCREEN_ICONS.tags },

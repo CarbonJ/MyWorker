@@ -88,7 +88,7 @@ Desktop-first. Mobile support is a nice-to-have.
 
 **Notebook Page** — free-form markdown notes with a title and star flag. A page can be the **template** (`template_for`: 'journal' or 'page', one page per role, chosen in Settings → Editor; `getTemplatePage`/`setTemplatePage` in `src/db/notebook.ts`): an empty Journal day from today on shows the Journal template and a new page starts with the page template; neither is saved until the user types
 
-**Journal Entry** — one markdown entry per calendar day, edited on the Daily Digest
+**Journal Entry** — one markdown entry per calendar day, edited on the Journal screen
 
 **Contact** — name, role, group, notes, who's-who, tags
 
@@ -110,7 +110,7 @@ Unused legacy columns (no UI, do not build on them): `tasks.owner`, `projects.li
 1. **Projects** (`/`, `Prime.tsx`) — project list with expandable task rows on the left, project-less tasks on the right. **Review (N)** opens the Dashboard's review session over the projects shown (in screen order, e.g. one Area). **Done for today** (eye icon on a project row's hover) hides a project until tomorrow (`myworker:hidden-today`, `src/lib/hiddenToday.ts`); the list header shows "N done for today · show" and "Bring back all". Hidden projects also leave the Review queue. Filters (RAG, priority, area, status, tags), saved views, a Due/Overdue | Overdue toggle (`?filter=due` = due today or earlier, started, or follow-up due; `?filter=overdue` = due date or follow-up before today; `src/lib/dueFilter.ts`), and Tomorrow / 3 days / Week upcoming filters.
 2. **Project Detail** (`/projects/:id`) — compact header (title and Edit only, so long names fit; Mark Complete is in the Edit dialog; summary, status, Outcome / Business value, stakeholders, stats, metrics strip), task list on the left, Work Log on the right (default 65% width; its header has the Weekly update button).
 3. **Project Modal** / **Task Modal** — create and edit dialogs. `Cmd/Ctrl+Shift+T` opens a quick task from anywhere.
-4. **Daily Digest** (`/digest`) — the day's Journal (left) beside a **Home** panel (right) showing one chosen notebook page every day (`DigestHomeNote.tsx`; the choice is `notebook_pages.is_home`, so it syncs), plus that day's work log entries, linked notes and completed tasks. A Daily / Weekly / Monthly switcher links to the **Weekly** (`/weekly`) and **Monthly** (`/monthly`) reports.
+4. **Journal** (`/journal`, `JournalView.tsx`; called the Daily Digest before 4.4.0, and `/digest` still redirects) — the day's Journal (left) beside a **Home** panel (right) showing one chosen notebook page every day (`DigestHomeNote.tsx`; the choice is `notebook_pages.is_home`, so it syncs), plus that day's work log entries, linked notes and completed tasks. A Daily / Weekly / Monthly switcher links to the **Weekly** (`/weekly`) and **Monthly** (`/monthly`) reports. Clicking the date opens a calendar (`JournalDatePicker.tsx`) with month / year menus that jumps to any past day; days with an entry are marked (`getJournalDates`) and future days can't be picked.
 5. **Notebook** (`/notebook`) — pages list (sortable by date modified, date added or name; remembered per browser) and editor with autosave.
 6. **Contacts** (`/contacts`) — contact list with the projects and notes that reference each contact.
 7. **Tags** (`/tags`) — every tag, where it is used, and rename / merge / delete; sortable by name or count.

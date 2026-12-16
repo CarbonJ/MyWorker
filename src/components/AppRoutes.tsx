@@ -1,10 +1,10 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Prime from '@/pages/Prime'
 import ProjectDetail from '@/pages/ProjectDetail'
 import ReportingView from '@/pages/ReportingView'
 import ArchiveView from '@/pages/ArchiveView'
 import Settings from '@/pages/Settings'
-import DailyDigestView from '@/pages/DailyDigestView'
+import JournalView from '@/pages/JournalView'
 import WeeklyReportView from '@/pages/WeeklyReportView'
 import MonthlyReportView from '@/pages/MonthlyReportView'
 import SearchPage from '@/pages/SearchPage'
@@ -15,6 +15,12 @@ import TrashPage from '@/pages/TrashPage'
 import CalendarPage from '@/pages/CalendarPage'
 import DataHealthPage from '@/pages/DataHealthPage'
 import ReportsPage from '@/pages/ReportsPage'
+
+/** /digest?date=… → /journal?date=… */
+function DigestRedirect() {
+  const { search } = useLocation()
+  return <Navigate replace to={`/journal${search}`} />
+}
 
 /**
  * The app's route table. Rendered both by the main content area (under the outer
@@ -29,7 +35,9 @@ export function AppRoutes() {
       <Route path="/reporting" element={<ReportingView />} />
       <Route path="/reports" element={<ReportsPage />} />
       <Route path="/health" element={<DataHealthPage />} />
-      <Route path="/digest" element={<DailyDigestView />} />
+      <Route path="/journal" element={<JournalView />} />
+      {/* The Journal was called the Daily Digest before 4.4.0 (old links, pinned panes) */}
+      <Route path="/digest" element={<DigestRedirect />} />
       <Route path="/weekly" element={<WeeklyReportView />} />
       <Route path="/monthly" element={<MonthlyReportView />} />
       <Route path="/archive" element={<ArchiveView />} />

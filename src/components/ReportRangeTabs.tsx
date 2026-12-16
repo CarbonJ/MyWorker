@@ -1,13 +1,13 @@
 import { NavLink } from 'react-router-dom'
 
 const RANGES = [
-  { to: '/digest', label: 'Daily' },
+  { to: '/journal', label: 'Daily' },
   { to: '/weekly', label: 'Weekly' },
   { to: '/monthly', label: 'Monthly' },
 ]
 
 /**
- * Daily / Weekly / Monthly switcher shown in the header of the Digest and the
+ * Daily / Weekly / Monthly switcher shown in the header of the Journal and the
  * two report views, so all three are reachable from each other in one click.
  */
 export function ReportRangeTabs() {

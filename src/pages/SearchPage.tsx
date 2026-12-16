@@ -462,7 +462,7 @@ export default function SearchPage() {
 
             {simpleGroup('journal', 'Journal', ENTITY_ICONS.journal, journal,
               r => r.title ? new Date(r.title + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Journal',
-              r => navigate(`/digest?date=${r.title}`))}
+              r => navigate(`/journal?date=${r.title}`))}
 
             {simpleGroup('report', 'Reports', ENTITY_ICONS.report, reports,
               r => r.title, r => navigate(`/reports?id=${r.sourceId}`))}

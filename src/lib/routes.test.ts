@@ -21,7 +21,7 @@ describe('recordRoute (Tags screen, mentions)', () => {
     expect(recordRoute(ref('task'))).toBe('/projects/2')
     expect(recordRoute(ref('task', { projectId: null, title: 'Call #1?' }))).toBe('/search?q=Call%20%231%3F')
     expect(recordRoute(ref('note'))).toBe('/notebook?page=7')
-    expect(recordRoute(ref('journal', { title: '2026-12-14' }))).toBe('/digest?date=2026-12-14')
+    expect(recordRoute(ref('journal', { title: '2026-12-14' }))).toBe('/journal?date=2026-12-14')
     expect(recordRoute(ref('contact', { title: 'Dana Lee' }))).toBe('/contacts?q=Dana%20Lee')
   })
 })

@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { useNavigate } from 'react-router-dom'
 
 const TEMPLATE_ROLES: { role: TemplateRole; label: string; hint: string }[] = [
-  { role: 'journal', label: 'Journal', hint: 'Each Daily Digest Journal entry from today on starts with this page’s text. It is saved only when you type.' },
+  { role: 'journal', label: 'Journal', hint: 'Each Journal entry from today on starts with this page’s text. It is saved only when you type.' },
   { role: 'page', label: 'New notebook page', hint: 'New notebook pages start with this page’s text.' },
 ]
 

@@ -8,7 +8,7 @@ import { usePinnedView } from '@/contexts/PinnedViewContext'
 /** Sections the pane can switch to (so "any main view" can be shown/pinned). */
 const SECTIONS: { label: string; path: string }[] = [
   { label: 'Projects', path: '/' },
-  { label: 'Digest', path: '/digest' },
+  { label: 'Journal', path: '/journal' },
   { label: 'Notebook', path: '/notebook' },
   { label: 'Contacts', path: '/contacts' },
   { label: 'Dashboard', path: '/reporting' },

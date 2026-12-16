@@ -17,7 +17,7 @@ export interface PaletteScreen {
 
 export const PALETTE_SCREENS: PaletteScreen[] = [
   { label: 'Projects', path: '/', keywords: 'projects home tasks', icon: SCREEN_ICONS.projects, desc: 'Project list with tasks; filters, saved views, due and upcoming' },
-  { label: 'Daily Digest', path: '/digest', keywords: 'daily digest journal home', icon: SCREEN_ICONS.digest, desc: 'Today\'s journal beside your home note and the day\'s activity' },
+  { label: 'Journal', path: '/journal', keywords: 'journal daily digest home today', icon: SCREEN_ICONS.journal, desc: 'Today\'s journal beside your home note and the day\'s activity' },
   { label: 'Weekly Report', path: '/weekly', keywords: 'weekly report status', icon: SCREEN_ICONS.reports, desc: 'This week\'s work log by project, ready to copy' },
   { label: 'Monthly Report', path: '/monthly', keywords: 'monthly report status', icon: SCREEN_ICONS.reports, desc: 'The same for a calendar month' },
   { label: 'Dashboard', path: '/reporting', keywords: 'dashboard reporting meeting table attention review', icon: SCREEN_ICONS.dashboard, desc: 'Needs attention, Weekly Review and the all-projects table' },

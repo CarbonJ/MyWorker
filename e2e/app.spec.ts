@@ -46,7 +46,7 @@ test('saves to the folder, keeps data across a reload, and starts offline', asyn
   await startFresh(page)
 
   // Write in today's Journal
-  await page.goto('/digest')
+  await page.goto('/journal')
   await journal(page).click()
   await page.keyboard.type('Met legal about vendor risk')
   await page.keyboard.press('Enter')
@@ -71,9 +71,50 @@ test('saves to the folder, keeps data across a reload, and starts offline', asyn
   // Offline: the service worker serves the whole app, engine included
   await page.evaluate(() => navigator.serviceWorker.ready)
   await context.setOffline(true)
-  await page.goto('/digest')
+  await page.goto('/journal')
   await expect(journal(page)).toContainText('Met legal about vendor risk')
   await context.setOffline(false)
+})
+
+test('the Journal: clicking its date opens a calendar that jumps to any past day and marks days with an entry', async ({ page }) => {
+  await startFresh(page)
+  // The old Daily Digest address still opens the same day
+  await page.goto('/digest?date=2026-01-05')
+  await expect(page).toHaveURL(/\/journal\?date=2026-01-05$/)
+  await expect(page.getByRole('heading', { name: 'Journal' })).toBeVisible()
+  await expect(page.getByTitle('Pick a date')).toContainText('January 5, 2026')
+  await expect(page.locator('nav').getByRole('link', { name: 'Journal' })).toBeVisible()
+
+  await page.goto('/journal')
+  await journal(page).click()
+  await page.keyboard.type('Written today')
+  await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.journalEntries?.length ?? 0).toBe(1)
+
+  // Jump back over a year with the month and year menus
+  const lastYear = new Date().getFullYear() - 1
+  await page.getByTitle('Pick a date').click()
+  await page.getByRole('combobox', { name: /year/i }).selectOption(String(lastYear))
+  await page.getByRole('combobox', { name: /month/i }).selectOption('2')
+  await page.getByRole('button', { name: new RegExp(`March 14th, ${lastYear}`) }).click()
+  await expect(page.getByTitle('Pick a date')).toContainText(`March 14, ${lastYear}`)
+  await journal(page).click()
+  await page.keyboard.type('Written a year ago')
+  await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.journalEntries?.length ?? 0).toBe(2)
+
+  // Both days are marked; a future day can't be picked; Today comes back
+  await page.getByTitle('Pick a date').click()
+  await expect(page.locator('.journal-has-entry')).toHaveCount(1)
+  await expect(page.locator('.journal-has-entry')).toContainText('14')
+  await page.getByRole('button', { name: 'Today' }).last().click()
+  await expect(journal(page)).toContainText('Written today')
+  // Reopens on this month, with today marked
+  await page.getByTitle('Pick a date').click()
+  await expect(page.locator('.journal-has-entry')).toHaveCount(1)
+  await expect(page.locator('.journal-has-entry')).toContainText(String(new Date().getDate()))
+  const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1)
+  if (tomorrow.getDate() !== 1) {
+    await expect(page.getByRole('button', { name: new RegExp(`${tomorrow.toLocaleDateString('en-US', { month: 'long' })} ${tomorrow.getDate()}(st|nd|rd|th)?, `) })).toBeDisabled()
+  }
 })
 
 test('the display name reaches the tab title and the installed-app manifest', async ({ page }) => {
@@ -103,7 +144,7 @@ test('the display name reaches the tab title and the installed-app manifest', as
 test('a backup imports in the browser; Data Health and the snapshot check report on it', async ({ page }) => {
   await startFresh(page)
   // Something saved first, so there is a data file and a snapshot to check
-  await page.goto('/digest')
+  await page.goto('/journal')
   await journal(page).click()
   await page.keyboard.type('Before the import')
   await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.journalEntries?.length ?? 0).toBe(1)
@@ -332,7 +373,7 @@ test('a Journal template starts the day unsaved, #tags search exactly, and Gener
   await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.notebookPages?.[0]?.template_for).toBe('journal')
 
   // Today's empty Journal shows it, but nothing is saved until something is typed
-  await page.goto('/digest')
+  await page.goto('/journal')
   await expect(journal(page)).toContainText('Meetings for the day')
   expect((await readFolderJson(page, 'myworker-data.json'))?.journalEntries ?? []).toEqual([])
 
@@ -478,7 +519,7 @@ test('markdown: a line break in a quote saves once, pasted Markdown arrives form
   const body = async () => ((await readFolderJson(page, 'myworker-data.json'))?.journalEntries?.[0]?.body ?? '').trimEnd()
 
   // Shift+Enter inside a quote (4.2.2: saved as "> > quoted", one more level each save)
-  await page.goto('/digest')
+  await page.goto('/journal')
   await journal(page).click()
   await page.keyboard.type('> quoted')
   await page.keyboard.press('Shift+Enter')

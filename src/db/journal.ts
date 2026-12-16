@@ -1,5 +1,5 @@
 /**
- * Daily Digest journal — one free-text entry per calendar day (YYYY-MM-DD).
+ * The Journal — one free-text entry per calendar day (YYYY-MM-DD).
  */
 
 import { exec, getDb, persistToUserFolder, query, run } from './index'
@@ -10,6 +10,12 @@ const LEGACY_PREFIX = 'myworker:digest-meetings:'
 export async function getJournalEntry(date: string): Promise<string> {
   const rows = await query(`SELECT body FROM journal_entries WHERE entry_date = ?`, [date])
   return (rows[0]?.body as string | undefined) ?? ''
+}
+
+/** Every day that has a Journal entry (YYYY-MM-DD), oldest first. Marked in the date picker. */
+export async function getJournalDates(): Promise<string[]> {
+  const rows = await query(`SELECT entry_date FROM journal_entries ORDER BY entry_date`)
+  return rows.map(r => r.entry_date as string)
 }
 
 /** Save the day's entry; an emptied entry is removed rather than kept as a blank row. */

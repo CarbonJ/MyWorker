@@ -85,7 +85,7 @@ export async function setNotebookPageStarred(id: number, starred: boolean): Prom
   await run(`UPDATE notebook_pages SET starred = ? WHERE id = ?`, [starred ? 1 : 0, id])
 }
 
-/** The page shown in the Daily Digest's Home panel, or null if none is chosen (or it was deleted). */
+/** The page shown in the Journal's Home panel, or null if none is chosen (or it was deleted). */
 export async function getHomeNotebookPage(): Promise<NotebookPage | null> {
   const rows = await query(`SELECT * FROM notebook_pages WHERE is_home = 1 LIMIT 1`)
   return rows.length > 0 ? rowToPage(rows[0]) : null

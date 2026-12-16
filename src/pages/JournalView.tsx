@@ -8,6 +8,7 @@ import { getCompletedGeneralTasksByDate, type CompletedAreaTask } from '@/db/tas
 import { WikiLinkContent } from '@/components/WikiLinkContent'
 import { MarkdownField } from '@/components/MarkdownField'
 import { DigestHomeNote } from '@/components/DigestHomeNote'
+import { JournalDatePicker } from '@/components/JournalDatePicker'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { entityRoute } from '@/lib/wikiRoutes'
@@ -65,7 +66,7 @@ function groupByArea(tasks: CompletedAreaTask[]): AreaTaskGroup[] {
   return Array.from(map.values())
 }
 
-export default function DailyDigestView() {
+export default function JournalView() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const today = toLocalDateString(new Date())
@@ -190,16 +191,14 @@ export default function DailyDigestView() {
     <div className="flex flex-col h-[calc(100vh-57px)] overflow-hidden">
       {/* Header */}
       <div className="shrink-0 border-b bg-background px-6 py-4 flex items-center gap-3">
-        <SCREEN_ICONS.digest className="h-5 w-5 text-muted-foreground shrink-0" />
-        <h1 className="text-lg font-semibold">Daily Digest</h1>
+        <SCREEN_ICONS.journal className="h-5 w-5 text-muted-foreground shrink-0" />
+        <h1 className="text-lg font-semibold">Journal</h1>
         <ReportRangeTabs />
         <div className="flex items-center gap-1 ml-4">
           <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={() => shiftDay(-1)} title="Previous day">
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <span className="text-sm font-medium px-2 min-w-[14rem] text-center">
-            {formatDisplayDate(date)}
-          </span>
+          <JournalDatePicker date={date} label={formatDisplayDate(date)} onChange={setDate} />
           <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={() => shiftDay(1)} title="Next day" disabled={isToday}>
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -250,7 +249,7 @@ export default function DailyDigestView() {
 
         {!loading && !hasActivity && (
           <div className="flex flex-col items-center justify-center h-48 text-muted-foreground gap-2">
-            <SCREEN_ICONS.digest className="h-8 w-8 opacity-30" />
+            <SCREEN_ICONS.journal className="h-8 w-8 opacity-30" />
             <p className="text-sm">No entries for this day.</p>
           </div>
         )}
