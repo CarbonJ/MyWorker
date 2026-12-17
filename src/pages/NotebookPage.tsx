@@ -19,6 +19,7 @@ import { DEFAULT_OPEN_GROUPS, groupNotes } from '@/lib/noteGroups'
 import { pageTags } from '@/lib/relatedNotes'
 import { tagLabel } from '@/lib/tags'
 import { RelatedNotes } from '@/components/RelatedNotes'
+import { useMakeTask } from '@/components/useMakeTask'
 import { localToday, utcTimestampToLocalDate } from '@/lib/utils'
 import { loadWeekStartDay } from '@/lib/week'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
@@ -89,6 +90,8 @@ export default function NotebookPage() {
   // Show only pages with this #tag (a tagKey), or every page
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [tagMenuOpen, setTagMenuOpen] = useState(false)
+  // "→ Task" on a checklist line; the new task's notes say which page it came from
+  const [makeTask, makeTaskModal] = useMakeTask(title.trim() ? `From [[${title.trim()}]]` : 'From the Notebook')
   // The same list every other editor uses (archived projects included), reloaded
   // whenever a page, project, contact or area is created, renamed or deleted.
   const wikiEntities = useWikiEntities()
@@ -618,6 +621,7 @@ export default function NotebookPage() {
                 expandable
                 enableWikiLinks
                 wikiEntities={wikiEntities}
+                onMakeTask={makeTask}
                 headerActions={currentPageId.current !== null ? (
                   <>
                     <button
@@ -670,6 +674,7 @@ export default function NotebookPage() {
           </div>
         )}
       </div>
+      {makeTaskModal}
     </div>
   )
 }

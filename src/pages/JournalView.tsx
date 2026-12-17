@@ -9,6 +9,7 @@ import { WikiLinkContent } from '@/components/WikiLinkContent'
 import { MarkdownField } from '@/components/MarkdownField'
 import { DigestHomeNote } from '@/components/DigestHomeNote'
 import { JournalDatePicker } from '@/components/JournalDatePicker'
+import { useMakeTask } from '@/components/useMakeTask'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { entityRoute } from '@/lib/wikiRoutes'
@@ -109,6 +110,8 @@ export default function JournalView() {
   }, [flushJournal])
   // Entity list so resolved [[wiki links]] in the Journal render blue (live) vs muted (unlinked)
   const wikiEntities = useWikiEntities()
+  // "→ Task" on a checklist line in the Journal
+  const [makeTask, makeTaskModal] = useMakeTask(`From the Journal, ${formatDisplayDate(date)}`)
 
   useEffect(() => {
     setLoading(true)
@@ -239,6 +242,7 @@ export default function JournalView() {
               enableWikiLinks
               wikiEntities={wikiEntities}
               onWikiLinkClick={handleWikiLinkClick}
+              onMakeTask={makeTask}
             />
             )}
           </div>
@@ -314,6 +318,7 @@ export default function JournalView() {
           </div>
         )}
       </div>
+      {makeTaskModal}
     </div>
   )
 }

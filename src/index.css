@@ -360,3 +360,19 @@ button.hashtag:hover {
   accent-color: var(--primary);
   cursor: pointer;
 }
+/* "→ Task" on an open checklist item in a note or the Journal (makeTaskButton.ts) */
+.ProseMirror .make-task-btn {
+  margin-left: 0.5rem;
+  padding: 0 0.35rem;
+  border-radius: 0.25rem;
+  font-size: 0.7rem;
+  line-height: 1.2rem;
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  opacity: 0;
+  user-select: none;
+  vertical-align: baseline;
+}
+.ProseMirror li[data-checked]:hover > div > p > .make-task-btn,
+.ProseMirror .make-task-btn:focus-visible { opacity: 1; }
+.ProseMirror .make-task-btn:hover { color: var(--foreground); background: var(--accent); }

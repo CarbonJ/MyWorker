@@ -790,3 +790,72 @@ test('Notebook: notes filter by #tag, and a note lists related notes with the re
   await related.getByRole('button', { name: 'Risk log' }).click()
   await expect(page).toHaveURL(/page=2/)
 })
+
+test('a checklist line in a note or the Journal becomes a task, and the line is ticked off once it is saved', async ({ page }) => {
+  await startFresh(page)
+  const project = (id: number, name: string) => ({
+    id, work_item: name, work_desc: '', rag_status: 'Green', priority_id: null, latest_status: '', product_area_id: null,
+    stakeholders: '[]', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00',
+  })
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [], tasks: [], workLogEntries: [], contacts: [], savedViews: [], trash: [], journalEntries: [],
+    projects: [project(1, 'Vendor Review'), project(2, 'Audit Prep')],
+    notebookPages: [{
+      id: 1, title: 'Vendor meeting', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00',
+      body: 'Notes on [[Vendor Review]]\n\n- [ ] Send DPA to legal #legal 📅 2026-12-20\n- [ ] Book follow-up',
+    }],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+  const saved = async () => readFolderJson(page, 'myworker-data.json')
+
+  await page.goto('/notebook?page=1')
+  const item = (text: string) => page.locator('li[data-checked]', { hasText: text })
+  const dialog = page.getByRole('dialog')
+
+  // The button shows when the line is hovered
+  await expect(item('Book follow-up').getByRole('button', { name: '→ Task' })).toHaveCSS('opacity', '0')
+  await item('Book follow-up').hover()
+  await expect(item('Book follow-up').getByRole('button', { name: '→ Task' })).toHaveCSS('opacity', '1')
+  // Cancelling leaves the line as it was
+  await item('Book follow-up').getByRole('button', { name: '→ Task' }).click()
+  await expect(dialog.locator('#task-title')).toHaveValue('Book follow-up')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(item('Book follow-up')).toHaveAttribute('data-checked', 'false')
+
+  // Saving creates the task from the line and ticks the line
+  await item('Send DPA').hover()
+  await item('Send DPA').getByRole('button', { name: '→ Task' }).click()
+  await expect(dialog.locator('#task-title')).toHaveValue('Send DPA to legal')
+  await expect(dialog.getByRole('combobox').nth(1)).toContainText('Vendor Review')
+  await dialog.getByRole('button', { name: 'Create Task' }).click()
+  await expect(item('Send DPA')).toHaveAttribute('data-checked', 'true')
+  await expect(item('Send DPA').getByRole('button', { name: '→ Task' })).toHaveCount(0)
+  await expect.poll(async () => (await saved())?.tasks?.length).toBe(1)
+  const task = (await saved()).tasks[0]
+  expect(task).toMatchObject({ title: 'Send DPA to legal', project_id: 1, due_date: '2026-12-20', notes: 'From [[Vendor meeting]]' })
+  expect(JSON.parse(task.tags)).toEqual(['legal'])
+  await expect.poll(async () => (await saved())?.notebookPages?.[0]?.body).toMatch(/- \[x\] Send DPA to legal #legal 📅 2026-12-20/)
+  expect((await saved()).notebookPages[0].body).toMatch(/- \[ \] Book follow-up/)
+  // The button is never saved into the note
+  expect((await saved()).notebookPages[0].body).not.toContain('→ Task')
+
+  // The same from the Journal
+  await page.goto('/journal')
+  await journal(page).click()
+  await page.keyboard.type('[ ] Prep for [[Audit Prep]]')
+  const jItem = page.locator('li[data-checked]', { hasText: 'Prep for' })
+  await jItem.hover()
+  await jItem.getByRole('button', { name: '→ Task' }).click()
+  await expect(dialog.locator('#task-title')).toHaveValue('Prep for Audit Prep')
+  await expect(dialog.getByRole('combobox').nth(1)).toContainText('Audit Prep')
+  await dialog.getByRole('button', { name: 'Create Task' }).click()
+  await expect(jItem).toHaveAttribute('data-checked', 'true')
+  await expect.poll(async () => (await saved())?.tasks?.length).toBe(2)
+  expect((await saved()).tasks.find((t: { title: string }) => t.title === 'Prep for Audit Prep')).toMatchObject({ project_id: 2 })
+})

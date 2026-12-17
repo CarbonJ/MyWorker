@@ -19,6 +19,7 @@ import { entityRoute } from '@/lib/wikiRoutes'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { useTagNames } from '@/hooks/useTagNames'
 import { LinkDialog, type LinkDraft } from '@/components/LinkDialog'
+import { makeTaskExtension, type MakeTaskHandler } from '@/tiptap/makeTaskButton'
 import { MarkdownTextPaste } from '@/tiptap/pasteMarkdown'
 
 const ENTITY_LABEL: Record<WikiEntity['type'], string> = { page: 'Note', project: 'Project', contact: 'Contact', area: 'Area' }
@@ -177,6 +178,8 @@ interface Props {
   wikiEntities?: WikiEntity[]
   /** Override wiki-link click behaviour. Called with the link name; skips default entity lookup + navigate. */
   onWikiLinkClick?: (name: string) => void
+  /** Shows "→ Task" on open checklist items; resolve true once the task is saved, and the item is ticked */
+  onMakeTask?: MakeTaskHandler
   /** Remove the minimum height floor so the editor shrinks to fit its content. */
   autoHeight?: boolean
   /** Extra action buttons rendered in the header row, left of the raw/expand icons. */
@@ -195,7 +198,7 @@ interface Props {
   expandSlot?: HTMLElement | null
 }
 
-export function MarkdownField({ id, label, headerLabel, value, onChange, placeholder, rows = 2, onKeyDown, initialFocused = false, expandable = false, enableWikiLinks = false, wikiEntities = [], onWikiLinkClick, autoHeight = false, headerActions, fillHeight = false, stretch = false, fixedToolbar = false, expandSlot }: Props) {
+export function MarkdownField({ id, label, headerLabel, value, onChange, placeholder, rows = 2, onKeyDown, initialFocused = false, expandable = false, enableWikiLinks = false, wikiEntities = [], onWikiLinkClick, onMakeTask, autoHeight = false, headerActions, fillHeight = false, stretch = false, fixedToolbar = false, expandSlot }: Props) {
   const [focused, setFocused] = useState(initialFocused)
   const [sizeMode, setSizeMode] = useState<SizeMode>('default')
   const [rawMode, setRawMode] = useState(false)
@@ -217,6 +220,10 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
   enableWikiLinksRef.current = enableWikiLinks
   const onWikiLinkClickRef = useRef(onWikiLinkClick)
   onWikiLinkClickRef.current = onWikiLinkClick
+  const onMakeTaskRef = useRef<MakeTaskHandler | null>(onMakeTask ?? null)
+  onMakeTaskRef.current = onMakeTask ?? null
+  // Created once with the editor; it reads the latest handler from the ref
+  const [makeTaskButton] = useState(() => onMakeTask ? makeTaskExtension(onMakeTaskRef) : null)
 
   // Stable extension instance — created once; reads latest entities via ref on each decoration pass
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,6 +302,7 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
       MarkdownTextPaste,
       NoSpellcheckUrlsExtension,
       ...(enableWikiLinks ? [wikiLinkExtension] : []),
+      ...(makeTaskButton ? [makeTaskButton] : []),
     ],
     content: value,
     autofocus: initialFocused,

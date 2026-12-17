@@ -29,9 +29,11 @@ interface Props {
   onClose: () => void
   onSaved: () => void
   projects?: Project[]                 // optional pre-loaded list (avoids extra fetch)
+  /** Create mode: fields filled in when the form opens (e.g. from a checklist line) */
+  initial?: { title?: string; notes?: string; dueDate?: string | null; tags?: string[] }
 }
 
-export function TaskModal({ projectId: initialProjectId, initialProductAreaId, task, open, onClose, onSaved, projects: propProjects }: Props) {
+export function TaskModal({ projectId: initialProjectId, initialProductAreaId, task, open, onClose, onSaved, projects: propProjects, initial }: Props) {
   const isEdit = !!task
   const wikiEntities = useWikiEntities()
 
@@ -96,12 +98,12 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
       selectedProjectId: task.projectId,
       waitingOn: task.waitingOn, followUp: task.followUpDate ?? '',
     } : {
-      title: '', description: '', notes: '',
+      title: initial?.title ?? '', description: '', notes: initial?.notes ?? '',
       status: 'open' as TaskStatus,
       priorityId: '',
       productAreaId: initialProductAreaId ? String(initialProductAreaId) : '',
-      tags: [] as string[],
-      startDate: '', dueDate: '',
+      tags: initial?.tags ?? [] as string[],
+      startDate: '', dueDate: initial?.dueDate ?? '',
       isRecurring: false,
       selectedProjectId: initialProjectId ?? null,
       waitingOn: '', followUp: '',
@@ -120,7 +122,7 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
       init.title, init.description, init.notes, init.status, init.priorityId, init.productAreaId,
       init.tags, init.startDate, init.dueDate, init.isRecurring, init.selectedProjectId, init.waitingOn, init.followUp,
     ])
-  }, [task, open, initialProjectId, initialProductAreaId])
+  }, [task, open, initialProjectId, initialProductAreaId, initial])
 
   const formSnapshot = JSON.stringify([
     title, description, notes, status, priorityId, productAreaId, tags, startDate, dueDate, isRecurring, selectedProjectId, waitingOn, followUp,
