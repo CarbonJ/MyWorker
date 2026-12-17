@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Trash2, Search, X, FileDown, Star, PanelRight, ArrowUpDown, Check } from 'lucide-react'
+import { Plus, Trash2, Search, X, FileDown, Star, PanelRight, ArrowUpDown, Check, Pin, PinOff, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import { ENTITY_ICONS } from '@/lib/icons'
 import { usePinnedView } from '@/contexts/PinnedViewContext'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,11 @@ import { BacklinksPanel } from '@/components/BacklinksPanel'
 import {
   getAllNotebookPages, getNotebookPageById, createNotebookPage,
   updateNotebookPage, deleteNotebookPage, rebuildLinks,
-  setNotebookPageStarred, getTemplatePage,
+  setNotebookPageStarred, setNotebookPagePinned, getTemplatePage,
 } from '@/db/notebook'
+import { DEFAULT_OPEN_GROUPS, groupNotes } from '@/lib/noteGroups'
+import { localToday, utcTimestampToLocalDate } from '@/lib/utils'
+import { loadWeekStartDay } from '@/lib/week'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
 import type { NotebookPage } from '@/types'
 import { askConfirm } from '@/lib/confirm'
@@ -42,6 +45,22 @@ const NOTE_SORTS: { value: NoteSort; label: string }[] = [
 
 const SORT_KEY = 'myworker:notebook-sort'
 
+// Sections of the list that are open (Today, This week…); the rest are collapsed
+const OPEN_GROUPS_KEY = 'myworker:notebook-open-groups'
+
+function loadOpenGroups(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? 'null')
+    return new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : DEFAULT_OPEN_GROUPS)
+  } catch {
+    return new Set(DEFAULT_OPEN_GROUPS)
+  }
+}
+
+function saveOpenGroups(open: Set<string>) {
+  try { localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify([...open])) } catch { /* not remembered */ }
+}
+
 function loadNoteSort(): NoteSort {
   try {
     const v = localStorage.getItem(SORT_KEY)
@@ -63,6 +82,7 @@ export default function NotebookPage() {
   const [listSearch, setListSearch] = useState('')
   const [starredOnly, setStarredOnly] = useState(false)
   const [sort, setSort] = useState<NoteSort>(loadNoteSort)
+  const [openGroups, setOpenGroups] = useState<Set<string>>(loadOpenGroups)
   // The same list every other editor uses (archived projects included), reloaded
   // whenever a page, project, contact or area is created, renamed or deleted.
   const wikiEntities = useWikiEntities()
@@ -224,6 +244,18 @@ export default function NotebookPage() {
     }
   }
 
+  // Pinned pages stay at the top of the list whatever the sort; not an edit
+  const togglePinned = async (page: NotebookPage) => {
+    const next = !page.pinned
+    setPages(prev => prev.map(p => p.id === page.id ? { ...p, pinned: next } : p))
+    try {
+      await setNotebookPagePinned(page.id, next)
+    } catch (err) {
+      setPages(prev => prev.map(p => p.id === page.id ? { ...p, pinned: !next } : p))
+      toast.error(`Failed to update pin: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
   const handleDelete = async (page: NotebookPage, e: React.MouseEvent) => {
     e.stopPropagation()
     if (!(await askConfirm(`Delete "${page.title || 'Untitled'}"? It moves to the Trash, where you can restore it for 30 days.`, { title: 'Move to Trash?', confirmLabel: 'Move to Trash', destructive: true }))) return
@@ -269,6 +301,44 @@ export default function NotebookPage() {
         : sort === 'added' ? b.createdAt.localeCompare(a.createdAt)
         : b.updatedAt.localeCompare(a.updatedAt))
   }, [pages, listSearch, starredOnly, sort])
+
+  const searching = listSearch.trim() !== ''
+  const groups = useMemo(() => groupNotes(filteredPages, {
+    dateOf: p => utcTimestampToLocalDate(sort === 'added' ? p.createdAt : p.updatedAt) ?? '',
+    today: localToday(),
+    weekStart: loadWeekStartDay(),
+    byDate: sort !== 'name',
+  }), [filteredPages, sort])
+  // While filtering, every match is shown
+  const isOpen = (key: string) => searching || openGroups.has(key)
+  const allOpen = groups.every(g => isOpen(g.key))
+  const setGroups = (next: Set<string>) => { setOpenGroups(next); saveOpenGroups(next) }
+  const toggleGroup = (key: string) => {
+    const next = new Set(openGroups)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setGroups(next)
+  }
+  const toggleAllGroups = () => {
+    const next = new Set(openGroups)
+    for (const g of groups) {
+      if (allOpen) next.delete(g.key)
+      else next.add(g.key)
+    }
+    setGroups(next)
+  }
+
+  // The open page's section opens, so the page is visible in the list
+  const selectedGroup = groups.find(g => g.items.some(p => p.id === selectedId))?.key
+  useEffect(() => {
+    if (!selectedGroup) return
+    setOpenGroups(prev => {
+      if (prev.has(selectedGroup)) return prev
+      const next = new Set(prev).add(selectedGroup)
+      saveOpenGroups(next)
+      return next
+    })
+  }, [selectedGroup])
 
   const chooseSort = (value: NoteSort) => {
     setSort(value)
@@ -342,6 +412,15 @@ export default function NotebookPage() {
               ))}
             </PopoverContent>
           </Popover>
+          <button
+            type="button"
+            onClick={toggleAllGroups}
+            disabled={searching}
+            title={allOpen ? 'Collapse all sections' : 'Expand all sections'}
+            className="h-7 w-7 shrink-0 flex items-center justify-center rounded border border-input text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:opacity-40"
+          >
+            {allOpen ? <ChevronsDownUp className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}
+          </button>
         </div>
         <div className="flex-1 overflow-y-auto">
           {isNew && !currentPageId.current && (
@@ -351,7 +430,20 @@ export default function NotebookPage() {
               </div>
             </div>
           )}
-          {filteredPages.map(page => (
+          {groups.map(group => (
+            <section key={group.key} aria-label={group.label}>
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.key)}
+                aria-expanded={isOpen(group.key)}
+                className="sticky top-0 z-10 w-full flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-muted-foreground bg-muted/80 backdrop-blur border-b border-border/50 hover:text-foreground"
+              >
+                <ChevronRight className={`h-3.5 w-3.5 transition-transform ${isOpen(group.key) ? 'rotate-90' : ''}`} />
+                {group.key === 'pinned' && <Pin className="h-3 w-3" />}
+                {group.label}
+                <span className="ml-auto font-normal">{group.items.length}</span>
+              </button>
+              {isOpen(group.key) && group.items.map(page => (
             <div
               key={page.id}
               onClick={() => {
@@ -372,7 +464,15 @@ export default function NotebookPage() {
                 {page.starred && (
                   <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500 shrink-0" aria-label="Starred" />
                 )}
-                <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 shrink-0">
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 shrink-0">
+                <button
+                  type="button"
+                  onClick={e => { e.stopPropagation(); togglePinned(page) }}
+                  className="p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors"
+                  title={page.pinned ? 'Unpin from the top of the list' : 'Pin to the top of the list'}
+                >
+                  {page.pinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+                </button>
                 <Popover>
                   <PopoverTrigger asChild>
                     <button
@@ -415,6 +515,8 @@ export default function NotebookPage() {
                 </div>
               </div>
             </div>
+              ))}
+            </section>
           ))}
           {filteredPages.length === 0 && !isNew && (
             <div className="px-3 py-8 text-center text-xs text-muted-foreground">
@@ -460,11 +562,21 @@ export default function NotebookPage() {
                     <button
                       type="button"
                       onClick={() => pin(`/notebook?page=${currentPageId.current}`)}
-                      title="Pin this note beside the main area"
+                      title="Show this note in the side pane"
                       className="transition-colors p-0.5 rounded text-muted-foreground hover:text-foreground"
                     >
                       <PanelRight size={14} />
                     </button>
+                    {savedPage && (
+                      <button
+                        type="button"
+                        onClick={() => togglePinned(savedPage)}
+                        title={savedPage.pinned ? 'Unpin from the top of the Notebook list' : 'Pin to the top of the Notebook list'}
+                        className={`transition-colors p-0.5 rounded ${savedPage.pinned ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                      >
+                        <Pin size={14} className={savedPage.pinned ? 'fill-current' : ''} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={toggleStar}

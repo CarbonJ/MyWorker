@@ -13,7 +13,7 @@ import { applyTextSize } from '@/lib/textSize'
 // Keep errors and warnings for Settings → Help & About (first, so startup problems are caught)
 installIssueLog(toast)
 
-// The daily markdown copy follows the first folder save each day
+// The markdown copy follows the first folder save in each hour
 startMarkdownMirror()
 
 // An installed app's name follows the display name setting

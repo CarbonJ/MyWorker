@@ -18,7 +18,7 @@ import { closeProject, createProject, deleteProject, getProjectById, reopenProje
 import { createTask, deleteTask, getTaskById, logTaskStatusChange, updateTask } from './tasks'
 import { addWorkLogEntry, deleteWorkLogEntry, updateWorkLogEntry } from './workLog'
 import { addMetric, deleteMetric } from './metrics'
-import { createNotebookPage, deleteNotebookPage, getBacklinks } from './notebook'
+import { createNotebookPage, deleteNotebookPage, getBacklinks, getNotebookPageById, setNotebookPagePinned, setNotebookPageStarred } from './notebook'
 import { createContact, deleteContact } from './contacts'
 import { saveJournalEntry, getJournalEntry, getJournalDates } from './journal'
 import { deleteFromTrash, emptyTrash, getTrashItems, purgeExpiredTrash, restoreFromTrash, TRASH_DAYS } from './trash'
@@ -264,6 +264,21 @@ describe('timestamps the Dashboard reads', () => {
     expect((await query(`SELECT created_at FROM work_log_entries WHERE id = ?`, [logId]))[0].created_at).toBe('2026-01-01 09:00:00')
     expect(await found('second')).toEqual([`work_log:${logId}`])
     expect(await found('first')).toEqual([])
+  })
+})
+
+describe('notebook pages', () => {
+  it('pinning and starring are not edits: the page keeps its modified date', async () => {
+    const id = await createNotebookPage('Scratch pad', 'jot')
+    await run(`UPDATE notebook_pages SET updated_at = '2026-01-01 00:00:00' WHERE id = ?`, [id])
+    await setNotebookPagePinned(id, true)
+    await setNotebookPageStarred(id, true)
+    const page = (await getNotebookPageById(id))!
+    expect(page.pinned).toBe(true)
+    expect(page.starred).toBe(true)
+    expect(page.updatedAt).toBe('2026-01-01 00:00:00')
+    await setNotebookPagePinned(id, false)
+    expect((await getNotebookPageById(id))!.pinned).toBe(false)
   })
 })
 

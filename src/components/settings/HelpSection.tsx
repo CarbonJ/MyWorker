@@ -75,7 +75,7 @@ export function HelpSection() {
     ['Browser storage', `${persisted === true ? 'protected' : persisted === false ? 'not protected (the browser may clear it when disk space runs low)' : 'unknown'}; ${about?.storageUsed ?? '…'}`],
     ['Folder', folder ? `${folder.name || 'chosen'}${folderSave.error ? ` — last save failed: ${folderSave.error}` : folderSave.lastSavedAt ? ` — last saved ${formatTime(new Date(folderSave.lastSavedAt))}` : ' — not saved yet this session'}` : 'none chosen'],
     ['Daily snapshots', about?.snapshots ?? '…'],
-    ['Markdown copy', mirror ? `${mirror.date}, ${mirror.files} files${mirror.failed ? `, ${mirror.failed} failed` : ''}` : 'not written yet'],
+    ['Markdown copy', mirror ? `${mirror.at ? formatDateTime(new Date(mirror.at.replace(' ', 'T'))) : mirror.date}, ${mirror.files} files${mirror.failed ? `, ${mirror.failed} failed` : ''}` : 'not written yet'],
   ]
 
   const copyDiagnostics = async () => {

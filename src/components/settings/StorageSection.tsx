@@ -15,7 +15,7 @@ import { getLastMirrorResult, updateMarkdownMirrorNow, MIRROR_EVENT, MIRROR_FOLD
 import { Separator } from '@/components/ui/separator'
 import { SectionHeader } from '@/components/settings/SettingsParts'
 import { askConfirm } from '@/lib/confirm'
-import { formatTime } from '@/lib/dateFormat'
+import { formatDateTime, formatTime } from '@/lib/dateFormat'
 
 interface DataStats {
   projects: number
@@ -358,11 +358,12 @@ export function StorageSection() {
           })()}
           {'showDirectoryPicker' in window ? (
             <p>
-              <span className="font-medium text-foreground">Markdown copy:</span> once a day everything is also written
-              as readable .md files in the <span className="font-mono">{MIRROR_FOLDER}</span> folder — projects with their
-              tasks and work log, notes, contacts and journal — so your data can be read without the app (it opens as an
-              Obsidian vault). It's overwritten each day, so edit in MyWorker, not there.{' '}
-              {mirror ? `Last updated ${new Date(`${mirror.date}T12:00:00`).toLocaleDateString()}, ${mirror.files} files${mirror.failed ? `, ${mirror.failed} couldn't be written` : ''}.` : 'Not written yet.'}{' '}
+              <span className="font-medium text-foreground">Markdown copy:</span> after the first change in each hour,
+              everything is also written as readable .md files in the <span className="font-mono">{MIRROR_FOLDER}</span> folder —
+              projects with their tasks and work log, notes, contacts and journal, plus Overview.md (active projects, open tasks
+              by due date, recent work) and a README explaining the layout — so your data can be read without the app, or by an
+              assistant such as Copilot. It's overwritten each time, so edit in MyWorker, not there.{' '}
+              {mirror ? `Last updated ${mirror.at ? formatDateTime(new Date(mirror.at.replace(' ', 'T'))) : new Date(`${mirror.date}T12:00:00`).toLocaleDateString()}, ${mirror.files} files${mirror.failed ? `, ${mirror.failed} couldn't be written` : ''}.` : 'Not written yet.'}{' '}
               <button type="button" disabled={mirrorBusy} onClick={updateMirror}
                 className="text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50">
                 {mirrorBusy ? 'Updating…' : 'Update now'}

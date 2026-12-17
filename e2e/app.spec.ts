@@ -671,3 +671,75 @@ test('a task\'s area can be changed after it is created, moving it out of a proj
   await expect.poll(async () => (await savedTask())?.project_id).toBeNull()
   expect((await savedTask()).product_area_id).toBe(11)
 })
+
+test('Notebook: date sections open and close, a pinned note stays on top in every sort, and the Markdown copy has an Overview', async ({ page }) => {
+  await startFresh(page)
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+  const note = (id: number, title: string, at: string) => ({ id, title, body: `${title} text`, created_at: at, updated_at: at })
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [], tasks: [], workLogEntries: [], contacts: [], savedViews: [], trash: [], journalEntries: [], projects: [],
+    notebookPages: [note(1, 'Scratch pad', '2024-02-01 09:00:00'), note(2, 'Today note', now), note(3, 'Old idea', '2024-03-01 09:00:00')],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+
+  await page.goto('/notebook')
+  const section = (name: string) => page.getByRole('region', { name })
+  const header = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}\\s*\\d+$`) })
+  // Today is open; an earlier year starts collapsed
+  await expect(section('Today')).toContainText('Today note')
+  await expect(header('2024')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByText('Old idea', { exact: true })).toHaveCount(0)
+  await header('2024').click()
+  await expect(section('2024')).toContainText('Old idea')
+  // Collapse all, then expand all
+  await page.getByTitle('Collapse all sections').click()
+  await expect(page.getByText('Today note', { exact: true })).toHaveCount(0)
+  await page.getByTitle('Expand all sections').click()
+  await expect(section('2024')).toContainText('Scratch pad')
+  // Filtering shows every match, collapsed or not
+  await header('2024').click()
+  await page.getByPlaceholder('Filter…').fill('idea')
+  await expect(section('2024')).toContainText('Old idea')
+  await page.getByPlaceholder('Filter…').fill('')
+
+  // Pin the scratch pad: it moves to the top, and pinning isn't an edit
+  await header('2024').click()
+  const scratch = section('2024').locator('div.group', { hasText: 'Scratch pad' })
+  await scratch.hover()
+  await scratch.getByTitle('Pin to the top of the list').click()
+  await expect(page.getByRole('region').first()).toHaveAccessibleName('Pinned')
+  await expect(section('Pinned')).toContainText('Scratch pad')
+  const saved = async () => (await readFolderJson(page, 'myworker-data.json'))?.notebookPages?.find((p: { id: number }) => p.id === 1)
+  await expect.poll(async () => (await saved())?.pinned).toBe(1)
+  expect((await saved()).updated_at).toBe('2024-02-01 09:00:00')
+
+  // Still first when sorted by name, and after a reload
+  await page.getByTitle(/^Sort:/).click()
+  await page.getByRole('button', { name: 'Name' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region').first()).toHaveAccessibleName('Pinned')
+  await expect(section('All notes')).toContainText('Old idea')
+  await page.reload()
+  await expect(page.getByRole('region').first()).toHaveAccessibleName('Pinned')
+
+  // The Markdown copy: README for an assistant, an Overview, and the pin
+  await page.goto('/settings?section=storage')
+  await page.getByRole('button', { name: 'Update now' }).click()
+  await expect(page.getByText(/Markdown copy updated/)).toBeVisible()
+  const text = (...path: string[]) => page.evaluate(async parts => {
+    let dir = await navigator.storage.getDirectory()
+    for (const name of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(name)
+    return (await (await dir.getFileHandle(parts[parts.length - 1])).getFile()).text()
+  }, path)
+  const readme = await text('MyWorkerMarkdown', 'README.md')
+  expect(readme).toContain('about once an hour')
+  expect(readme.replace(/\.\.\/MyWorkerAssets\//, '')).not.toMatch(/MyWorker|Obsidian/i)
+  expect(await text('MyWorkerMarkdown', 'Overview.md')).toContain('# Overview')
+  expect(await text('MyWorkerMarkdown', 'Notes', 'Scratch pad.md')).toContain('pinned: true')
+})

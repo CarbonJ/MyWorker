@@ -1,13 +1,16 @@
 /**
  * Markdown mirror — the whole data set as a folder of readable .md files, so a
- * plain-text copy exists outside the app (and opens as an Obsidian vault).
+ * plain-text copy exists outside the app (it opens as an Obsidian vault, and
+ * an AI assistant such as Copilot can be pointed at it).
  *
  * Pure: takes the backup snapshot (snapshotUserData() rows, snake_case
  * columns) and returns file path → content. db/markdownMirror.ts writes it to
- * the storage folder once a day.
+ * the storage folder at most once an hour, after a save.
  *
  * Layout (paths relative to the mirror folder):
- *   README.md
+ *   README.md                     what is where and how to read it (no app names)
+ *   Overview.md                   active projects, open tasks by due date, waiting
+ *                                 on, the last 14 days of work log
  *   Projects/<name>.md            active projects: fields, tasks, work log
  *   Projects/Archived/<name>.md   completed projects
  *   Areas/<area>.md               the area's projects and project-less tasks
@@ -37,8 +40,21 @@ export const MIRROR_FOLDER = 'MyWorkerMarkdown'
 export interface MirrorOptions {
   /** Assets subfolder name, next to the mirror folder in the storage folder. */
   assetsFolder: string
-  /** Local date (YYYY-MM-DD) the mirror is written, shown in the README. */
+  /** Local date (YYYY-MM-DD) the mirror is written: overdue / due soon in the Overview. */
   today: string
+  /** Local "YYYY-MM-DD HH:MM" it was written, shown in the README and Overview (default: today). */
+  updatedAt?: string
+}
+
+/** Text that fits in one table cell. */
+const cell = (v: unknown) => str(v).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()
+
+/** Adds whole days to a local YYYY-MM-DD. */
+function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00`)
+  d.setDate(d.getDate() + days)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v))
@@ -265,6 +281,7 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
       ['type', 'note'],
       ['aliases', aliasFor(path, title)],
       ['starred', !!n.starred],
+      ['pinned', !!n.pinned],
       ['home', !!n.is_home],
       ['created', localStamp(str(n.created_at))],
       ['updated', localStamp(str(n.updated_at))],
@@ -312,24 +329,94 @@ export function buildMarkdownMirror(data: Row, opts: MirrorOptions): Map<string,
       `${frontMatter([['type', 'report'], ['date', date], ['title', title]])}${str(r.body).trim()}\n`)
   }
 
+  // ── Overview: the questions asked most, answered in one file ──
+  const updatedAt = opts.updatedAt ?? opts.today
+  const { today } = opts
+  const soon = addDays(today, 7)
+  const recentFrom = addDays(today, -13)
+  const projectName = new Map(projects.map(p => [p.id, str(p.work_item).trim() || 'Untitled project']))
+  const active = [...projects].filter(p => !p.is_archived)
+    .sort((a, b) => label(a.product_area_id).localeCompare(label(b.product_area_id)) || str(a.work_item).localeCompare(str(b.work_item)))
+  const lastLog = new Map<unknown, string>()
+  for (const w of workLog) {
+    const d = localStamp(str(w.created_at)).slice(0, 10)
+    if (d > (lastLog.get(w.project_id) ?? '')) lastLog.set(w.project_id, d)
+  }
+  const open = tasks.filter(t => t.status !== 'done' && !projects.some(p => p.id === t.project_id && p.is_archived))
+  const where = (t: Row) => t.project_id ? `[[${projectName.get(t.project_id) ?? ''}]]` : label(t.product_area_id) ? `[[${label(t.product_area_id)}]]` : 'Inbox'
+  const taskRow = (t: Row) => `- ${t.status === 'in_progress' ? '[/]' : '[ ]'} ${str(t.title).trim() || 'Untitled task'} (${where(t)})${t.due_date ? ` 📅 ${str(t.due_date)}` : ''}`
+  const byDue = (list: Row[]) => [...list].sort((a, b) => str(a.due_date).localeCompare(str(b.due_date)) || str(a.title).localeCompare(str(b.title)))
+  const overdue = byDue(open.filter(t => t.due_date && str(t.due_date) < today))
+  const dueSoon = byDue(open.filter(t => t.due_date && str(t.due_date) >= today && str(t.due_date) <= soon))
+  const later = byDue(open.filter(t => t.due_date && str(t.due_date) > soon))
+  const undated = open.filter(t => !t.due_date)
+  const waiting = byDue(open.filter(t => str(t.waiting_on).trim()))
+  const recent = [...workLog]
+    .filter(w => localStamp(str(w.created_at)).slice(0, 10) >= recentFrom && !w.is_system)
+    .sort((a, b) => str(b.created_at).localeCompare(str(a.created_at)))
+  const overview = [
+    `${frontMatter([['type', 'overview'], ['updated', updatedAt]])}# Overview`,
+    `As of ${updatedAt}. ${active.length} active project${active.length === 1 ? '' : 's'}, ${open.length} open task${open.length === 1 ? '' : 's'} (${overdue.length} overdue).`,
+    `## Active projects\n\n| Project | Area | RAG | Status | Due | Open tasks | Last work log | Status comment |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n${
+      active.map(p => `| [[${cell(projectName.get(p.id))}]] | ${cell(label(p.product_area_id))} | ${cell(p.rag_status)} | ${cell(label(p.status_id))} | ${cell(p.due_date)} | ${
+        open.filter(t => t.project_id === p.id).length} | ${lastLog.get(p.id) ?? ''} | ${cell(p.latest_status)} |`).join('\n')}`,
+    `## Open tasks\n\n### Overdue (due before ${today})\n\n${overdue.map(taskRow).join('\n') || 'None.'}\n\n### Due in the next 7 days\n\n${
+      dueSoon.map(taskRow).join('\n') || 'None.'}\n\n### Due later\n\n${later.map(taskRow).join('\n') || 'None.'}\n\n### No due date\n\n${undated.map(taskRow).join('\n') || 'None.'}`,
+    `## Waiting on others\n\n${waiting.map(t => `${taskRow(t)} ⏳ [[${str(t.waiting_on).trim()}]]${t.follow_up_date ? ` (follow up ${str(t.follow_up_date)})` : ''}`).join('\n') || 'None.'}`,
+    `## Work log, last 14 days\n\nNewest first. The full entries are in each project's file.\n\n${
+      recent.map(w => `- ${localStamp(str(w.created_at))} — [[${projectName.get(w.project_id) ?? ''}]]: ${cell(cleanMarkdownExport(str(w.note))).slice(0, 300)}`).join('\n') || 'None.'}`,
+  ]
+  files.set('Overview.md', `${overview.join('\n\n')}\n`)
+
   files.set('README.md', [
-    '# MyWorker — markdown copy',
+    '# Work records — markdown copy',
     '',
-    `A read-only copy of everything in MyWorker as plain markdown, written by the app once a day (last: ${opts.today}).`,
-    'It is there so your data can always be read without the app, and it opens as an Obsidian vault.',
+    'A read-only copy of my work records as plain markdown: projects, tasks, work log, notes, contacts, daily journal and reports.',
+    `It is updated automatically about once an hour while the app is in use (last: ${updatedAt}), so it can always be read without the app.`,
     '',
-    '**Edits here are overwritten** the next time the app updates this folder. Make changes in MyWorker.',
-    'Files you add yourself are left alone. Items in the app\'s Trash are not included.',
+    '**Edits here are overwritten** the next time this folder is updated; changes are made in the app.',
+    'Files added here by hand are left alone. Deleted items are not included.',
     '',
-    `- Projects/ — active projects (Projects/Archived/ for completed ones): fields, tasks and the work log`,
-    `- Areas/ — each area's projects and the tasks that belong to the area directly`,
-    `- Inbox.md — tasks with no project or area`,
-    `- Notes/, Contacts/, Journal/ — notebook pages, contacts and daily journal entries`,
-    `- Reports/ — finished reports, as they were sent`,
-    `- Images live in ../${assetsFolder}/`,
+    '## Start here',
     '',
-    'Fields are in the front matter at the top of each file. Tasks use the Obsidian Tasks style:',
-    '[ ] open, [/] in progress, [x] done, 🛫 start date, 📅 due date, ✅ completed, ⏳ waiting on someone.',
+    '- **Overview.md** — every active project in one table (RAG, status, due date, open tasks, last work log, status comment),',
+    '  open tasks grouped as overdue / due in the next 7 days / later / no date, who is being waited on, and the last 14 days of work log.',
+    '  Use it first for questions such as "what is the status of…", "what is overdue" or "what happened last week".',
+    '',
+    '## Folders',
+    '',
+    '- Projects/ — one file per active project: fields, metrics, tasks, then the work log (newest first, each entry headed by its date and time)',
+    '- Projects/Archived/ — completed projects, in the same layout',
+    "- Areas/ — each area (a part of the business), with its projects and the tasks that belong to the area directly",
+    '- Inbox.md — tasks with no project or area',
+    '- Notes/ — free-form notebook pages',
+    '- Contacts/ — people: role, group, notes, who\'s who, and the projects they are a stakeholder on',
+    '- Journal/ — one file per day (YYYY-MM-DD.md): meetings and notes from that day',
+    '- Reports/ — finished status reports, exactly as they were sent',
+    `- Images are in ../${assetsFolder}/`,
+    '',
+    '## How to read the files',
+    '',
+    '- Each file starts with fields between `---` lines (front matter). `type` says what the file is:',
+    '  project, area, inbox, note, contact, journal, report or overview.',
+    '- Project fields: `rag` is the project\'s health (Red = off track or blocked, Amber = at risk, Green = on track);',
+    '  `status` is its stage; `status_comment` is the latest one-line status; `outcome` is what the project will achieve;',
+    '  `business_value` is why it matters; `due` is its due date; `stakeholders` are the people involved.',
+    '- Dates are YYYY-MM-DD. Times are local, 24-hour. `created` and `updated` are when the record was made and last edited.',
+    '- `[[Name]]` refers to the file with that name: a project, contact, area or note. A file whose name had to change lists the',
+    '  real name under `aliases`.',
+    '- `#tag` marks a topic; the same tag in different files connects them.',
+    '- Tasks: `- [ ]` open, `- [/]` in progress, `- [x]` done; 🛫 start date, 📅 due date, ✅ date completed,',
+    '  ⏳ waiting on someone (with a follow-up date), 🔁 recurring. Text indented under a task is its description and notes.',
+    '- Work log entries starting ▶ Started, ✓ Completed or ↩ Reopened were written automatically when a task changed status.',
+    '',
+    '## Finding answers',
+    '',
+    '- A project\'s current state: its file in Projects/ (status comment, RAG, newest work log entries), or its row in Overview.md.',
+    '- What is overdue or due soon: Overview.md → Open tasks.',
+    '- Everything about a person: their file in Contacts/, then files that mention `[[Their Name]]` (projects, journal, notes).',
+    '- What happened on a day or in a week: Journal/ files for those dates and work log headings with those dates.',
+    '- Everything on a topic: files with that `#tag` or that name in their text.',
     '',
   ].join('\n'))
 

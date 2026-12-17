@@ -70,8 +70,8 @@ async function fillWithData(run: Run) {
     (1, 1, 'Exposure avoided', '$', 1200000.5, '2026-12-08', 'Per finance', 1, '2026-12-08 09:31:00')`)
   await run(`INSERT INTO contacts (id, name, role, group_name, notes, tags, whos_who, created_at, updated_at) VALUES
     (1, 'Ana Silva', 'Legal counsel', 'Legal', 'Prefers email', '["legal"]', 'Signs off DPAs', '2026-01-01 08:00:00', '2026-11-01 08:00:00')`)
-  await run(`INSERT INTO notebook_pages (id, title, body, starred, is_home, template_for, created_at, updated_at) VALUES
-    (1, 'Ideas', '# Heading\n\n\u00A0\n\n| a | b |\n| --- | --- |\n| **1** | \`2\` |\n\nEmoji 🚀 and [[Vendor risk refresh]]', 1, 1, 'journal',
+  await run(`INSERT INTO notebook_pages (id, title, body, starred, pinned, is_home, template_for, created_at, updated_at) VALUES
+    (1, 'Ideas', '# Heading\n\n\u00A0\n\n| a | b |\n| --- | --- |\n| **1** | \`2\` |\n\nEmoji 🚀 and [[Vendor risk refresh]]', 1, 1, 1, 'journal',
       '2026-02-01 08:00:00', '2026-12-01 08:00:00')`)
   await run(`INSERT INTO saved_views (id, page, name, data, created_at) VALUES
     (1, 'prime', 'Red only', '{"rag":["Red"]}', '2026-05-01 08:00:00')`)

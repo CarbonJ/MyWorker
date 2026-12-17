@@ -153,7 +153,7 @@ export default function JournalView() {
     let page = await getNotebookPageByTitle(title)
     if (!page) {
       const id = await createNotebookPage(title, '')
-      page = { id, title, body: '', starred: false, createdAt: '', updatedAt: '' }
+      page = { id, title, body: '', starred: false, pinned: false, createdAt: '', updatedAt: '' }
     }
     navigate(`/notebook?page=${page.id}`)
   }, [navigate, wikiEntities])

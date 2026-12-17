@@ -956,6 +956,14 @@ export const migrations: Migration[] = [
       ${REPORT_TEXT_TRIGGERS}
     `,
   },
+  {
+    version: 38,
+    up: `
+      -- A notebook page pinned to the top of the Notebook list, whatever the sort.
+      -- Not in the updated_at trigger's column list, so pinning isn't an edit.
+      ALTER TABLE notebook_pages ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ]
 
 /**
@@ -976,6 +984,7 @@ export const REQUIRED_COLUMNS: { table: string; column: string; definition: stri
   { table: 'projects', column: 'weekly_update', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'projects', column: 'weekly_update_at', definition: 'TEXT' },
   { table: 'notebook_pages', column: 'template_for', definition: "TEXT NOT NULL DEFAULT ''" },
+  { table: 'notebook_pages', column: 'pinned', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { table: 'report_presets', column: 'intro', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'report_presets', column: 'outro', definition: "TEXT NOT NULL DEFAULT ''" },
   { table: 'reports', column: 'intro', definition: "TEXT NOT NULL DEFAULT ''" },

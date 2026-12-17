@@ -211,11 +211,12 @@ export async function restoreFromData(raw: unknown): Promise<void> {
     // Restore notebook pages (v2). notebook_links are derived and rebuilt below.
     for (const n of data.notebookPages ?? []) {
       await exec(sqlite, db,
-        `INSERT INTO notebook_pages (id, title, body, starred, is_home, template_for, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
+        `INSERT INTO notebook_pages (id, title, body, starred, pinned, is_home, template_for, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now')), COALESCE(?, datetime('now')))`,
         [
           n.id as number, n.title as string, n.body as string,
           (n.starred as number) ?? 0,
+          (n.pinned as number | undefined) ?? 0,
           (n.is_home as number) ?? 0,
           (n.template_for as string | undefined) ?? '',
           (n.created_at as string | null) ?? null,

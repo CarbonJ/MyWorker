@@ -125,6 +125,8 @@ export interface NotebookPage {
   title: string
   body: string
   starred: boolean
+  /** Kept at the top of the Notebook list */
+  pinned: boolean
   createdAt: string
   updatedAt: string
 }

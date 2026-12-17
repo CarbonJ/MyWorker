@@ -10,6 +10,7 @@ function rowToPage(row: Record<string, unknown>): NotebookPage {
     title: row.title as string,
     body: row.body as string,
     starred: !!(row.starred as number),
+    pinned: !!(row.pinned as number),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -78,6 +79,11 @@ export async function updateNotebookPage(id: number, title: string, body: string
     await renameWikiLinks(oldTitle, title)
     notifyLinksChanged()
   }
+}
+
+/** Pin or unpin a page at the top of the Notebook list. Not an edit: updated_at is kept. */
+export async function setNotebookPagePinned(id: number, pinned: boolean): Promise<void> {
+  await run(`UPDATE notebook_pages SET pinned = ? WHERE id = ?`, [pinned ? 1 : 0, id])
 }
 
 /** Toggle/set a page's starred (favourite) flag. Does not touch updated_at (see migration 22). */

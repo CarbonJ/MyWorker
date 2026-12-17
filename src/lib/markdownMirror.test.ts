@@ -60,6 +60,7 @@ describe('markdown mirror', () => {
       'Journal/2026-11-25.md',
       'Notes/Weekly Prep (2).md',
       'Notes/Weekly Prep.md',
+      'Overview.md',
       'Projects/Archived/Q3- Audit.md',
       'Projects/Vendor Risk Review.md',
       'README.md',
@@ -125,6 +126,53 @@ describe('mirror file names', () => {
     expect(mirrorFileName('[[x]] #tag | y')).toBe('--x-- -tag - y')
     expect(mirrorFileName('.hidden...')).toBe('hidden')
     expect(mirrorFileName('   ')).toBe('Untitled')
+  })
+
+  it('the Overview lists active projects, open tasks by due date, who is waited on and recent work log', () => {
+    const o = buildMarkdownMirror(data, { ...opts, updatedAt: '2026-11-25 14:05' }).get('Overview.md')!
+    expect(o).toContain('As of 2026-11-25 14:05. 1 active project, 3 open tasks (0 overdue).')
+    expect(o).toContain('| [[Vendor Risk Review]] | Vendors | Amber | In progress | 2026-12-01 | 1 | 2026-11-24 | Waiting on legal |')
+    expect(o).not.toContain('Q3')
+    expect(o).toMatch(/### Due in the next 7 days\n\n- \[ \] Send questionnaire \(\[\[Vendor Risk Review\]\]\) 📅 2026-11-28\n/)
+    expect(o).toMatch(/### No due date\n\n- \[\/\] Renew contract \(\[\[Vendors\]\]\)\n- \[ \] Call bank \(Inbox\)\n/)
+    expect(o).toContain('- [ ] Call bank (Inbox) ⏳ [[Jane Smith]] (follow up 2026-12-03)')
+    // Only the last 14 days, newest first
+    expect(o).toMatch(/— \[\[Vendor Risk Review\]\]: Pic !\[shot\]/)
+    expect(o).not.toContain('Older note')
+  })
+
+  it('the Overview splits overdue from later tasks, leaves out archived projects\' tasks and app-written lines, and keeps tables whole', () => {
+    const o = buildMarkdownMirror({
+      projects: [
+        { id: 1, work_item: 'A|B', latest_status: 'line one\nline two', is_archived: 0 },
+        { id: 2, work_item: 'Old', is_archived: 1 },
+      ],
+      tasks: [
+        { id: 1, project_id: 1, title: 'Late', status: 'open', due_date: '2026-11-24' },
+        { id: 2, project_id: 1, title: 'Far', status: 'open', due_date: '2026-12-31' },
+        { id: 3, project_id: 2, title: 'Closed project task', status: 'open', due_date: '2026-11-01' },
+      ],
+      workLogEntries: [{ id: 1, project_id: 1, note: '✓ Completed: Late', is_system: 1, created_at: '2026-11-25 09:00:00' }],
+    }, opts).get('Overview.md')!
+    expect(o).toMatch(/### Overdue \(due before 2026-11-25\)\n\n- \[ \] Late .* 📅 2026-11-24\n/)
+    expect(o).toMatch(/### Due later\n\n- \[ \] Far /)
+    expect(o).not.toContain('Closed project task')
+    expect(o).toContain('| [[A\\|B]] |')
+    expect(o).toContain('| line one line two |')
+    expect(o).toMatch(/## Work log, last 14 days\n\nNewest first.*\n\nNone\./)
+  })
+
+  it('the README explains the folder without naming the app or Obsidian, with the time it was written', () => {
+    const readme = buildMarkdownMirror(data, { ...opts, updatedAt: '2026-11-25 14:05' }).get('README.md')!
+    expect(readme).toContain('about once an hour while the app is in use (last: 2026-11-25 14:05)')
+    expect(readme).toContain('Overview.md')
+    expect(readme).toContain('Images are in ../MyWorkerAssets/')
+    expect(readme.replace('../MyWorkerAssets/', '')).not.toMatch(/MyWorker|Obsidian/i)
+  })
+
+  it('marks pinned notes', () => {
+    const f = buildMarkdownMirror({ notebookPages: [{ id: 1, title: 'Scratch', body: 'x', pinned: 1 }] }, opts)
+    expect(f.get('Notes/Scratch.md')).toContain('pinned: true')
   })
 
   it('avoids names Windows reserves for devices', () => {

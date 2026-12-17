@@ -1,6 +1,6 @@
 /**
  * Writes the markdown mirror (lib/markdownMirror.ts) into the storage folder:
- * MyWorkerMarkdown/, a readable copy of everything, refreshed once a day after
+ * MyWorkerMarkdown/, a readable copy of everything, refreshed at most once an hour after
  * the first folder save (and on demand from Settings → Data).
  *
  * Only files whose content changed are rewritten, so OneDrive syncs little and
@@ -33,12 +33,16 @@ export const MIRROR_EVENT = 'myworker:markdown-mirror'
 interface Manifest {
   /** Local date of the last complete run. */
   date: string
+  /** Local hour of the last complete run ("YYYY-MM-DD HH"); older copies only have the date. */
+  period?: string
   /** Path (relative to the mirror folder) → crc32 of the content written. */
   files: Record<string, number>
 }
 
 export interface MirrorResult {
   date: string
+  /** Local "YYYY-MM-DD HH:MM" of the run (older results only have the date) */
+  at?: string
   files: number
   written: number
   removed: number
@@ -103,35 +107,45 @@ async function writeText(root: FileSystemDirectoryHandle, path: string, content:
 }
 
 let running: Promise<MirrorResult | null> | null = null
-// The folder and day of the last complete run in this session, so the check after
-// every folder save needs no folder access once today's run is done
-let lastRun: { dir: FileSystemDirectoryHandle; date: string } | null = null
+// The folder and hour of the last complete run in this session, so the check after
+// every folder save needs no folder access once this hour's run is done
+let lastRun: { dir: FileSystemDirectoryHandle; period: string } | null = null
+
+const pad = (n: number) => String(n).padStart(2, '0')
+/** The local hour, "YYYY-MM-DD HH": the copy is brought up to date at most once in each. */
+function currentPeriod(): string {
+  return `${localToday()} ${pad(new Date().getHours())}`
+}
 
 /**
  * Bring the mirror up to date from `data` (a snapshotUserData() result).
- * Without `force` it runs at most once a day. Returns null when skipped. A
+ * Without `force` it runs at most once an hour (the first save in each hour). Returns null when skipped. A
  * forced run asked for while another is going runs after it.
  */
 export function writeMarkdownMirror(dir: FileSystemDirectoryHandle, data: Record<string, unknown>, force = false): Promise<MirrorResult | null> {
   if (running) {
     return force ? running.catch(() => null).then(() => writeMarkdownMirror(dir, data, true)) : running
   }
-  if (!force && lastRun?.dir === dir && lastRun.date === localToday()) return Promise.resolve(null)
+  if (!force && lastRun?.dir === dir && lastRun.period === currentPeriod()) return Promise.resolve(null)
   running = run(dir, data, force).finally(() => { running = null })
   return running
 }
 
 async function run(dir: FileSystemDirectoryHandle, data: Record<string, unknown>, force: boolean): Promise<MirrorResult | null> {
   const today = localToday()
+  const period = currentPeriod()
+  const now = new Date()
+  const at = `${today} ${pad(now.getHours())}:${pad(now.getMinutes())}`
   const root = await step(dir.getDirectoryHandle(MIRROR_FOLDER, { create: true }), 'opening folder')
   const previous = await readManifest(root)
-  if (!force && previous?.date === today) {
-    lastRun = { dir, date: today }
+  // Another browser on the same folder may have done this hour already
+  if (!force && previous?.period === period) {
+    lastRun = { dir, period }
     return null
   }
 
   const started = performance.now()
-  const files = buildMarkdownMirror(data, { assetsFolder: getAssetsFolderName(), today })
+  const files = buildMarkdownMirror(data, { assetsFolder: getAssetsFolderName(), today, updatedAt: at })
   const encoder = new TextEncoder()
   const next: Record<string, number> = {}
   // One listing instead of a lookup per file; per-file checks if listing fails
@@ -170,9 +184,9 @@ async function run(dir: FileSystemDirectoryHandle, data: Record<string, unknown>
     } catch { /* already gone */ }
   }
 
-  await writeText(root, MANIFEST, JSON.stringify({ date: today, files: next } satisfies Manifest))
-  const result: MirrorResult = { date: today, files: files.size, written, removed, ...(failed ? { failed } : {}) }
-  lastRun = { dir, date: today }
+  await writeText(root, MANIFEST, JSON.stringify({ date: today, period, files: next } satisfies Manifest))
+  const result: MirrorResult = { date: today, at, files: files.size, written, removed, ...(failed ? { failed } : {}) }
+  lastRun = { dir, period }
   console.info(`[MyWorker] Markdown copy updated: ${written} written, ${removed} removed, ${failed} skipped, ${files.size} files (${Math.round(performance.now() - started)} ms)`)
   try { localStorage.setItem(MIRROR_STATUS_KEY, JSON.stringify(result)) } catch { /* display only */ }
   window.dispatchEvent(new Event(MIRROR_EVENT))
@@ -196,7 +210,7 @@ export async function updateMarkdownMirrorNow(): Promise<MirrorResult | null> {
   return writeMarkdownMirror(dir, await snapshotUserData(), true)
 }
 
-/** Call once at startup: the daily run follows the first folder save each day. */
+/** Call once at startup: a run follows the first folder save in each hour. */
 export function startMarkdownMirror(): void {
   onAfterFolderSave((dir, data) => {
     writeMarkdownMirror(dir, data).catch(err => console.warn('[db] Markdown copy failed', err))
