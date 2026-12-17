@@ -212,10 +212,21 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
   }
 
   const selectedProject = projects.find(p => p.id === selectedProjectId)
-  // When a project is selected, show the area it inherits from that project (read-only)
-  const inheritedArea = selectedProject
-    ? productAreas.find(a => a.id === selectedProject.productAreaId)
-    : null
+  // A task in a project has that project's area; the Area menu shows it and can change it
+  const shownAreaId = selectedProject
+    ? (selectedProject.productAreaId ? String(selectedProject.productAreaId) : '')
+    : productAreaId
+
+  // Picking another area moves the task out of a project in a different area: the
+  // project is cleared and the list offers that area's projects instead.
+  const changeArea = (v: string) => {
+    const areaId = v === 'none' ? '' : v
+    setProductAreaId(areaId)
+    if (selectedProject && String(selectedProject.productAreaId ?? '') !== areaId) {
+      setSelectedProjectId(null)
+      toast.info(`Removed from ${selectedProject.workItem}. Pick a project in this area, or leave it in the area's Inbox.`)
+    }
+  }
 
   // Scope project list to the selected area (only when no project is already chosen)
   const projectsForArea = productAreaId && !selectedProjectId
@@ -225,15 +236,6 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
   const filteredProjects = projectSearch.trim()
     ? projectsForArea.filter(p => p.workItem.toLowerCase().includes(projectSearch.toLowerCase()))
     : projectsForArea
-
-  // Reset project if area changes and the chosen project is no longer in scope
-  useEffect(() => {
-    if (!selectedProjectId || !productAreaId) return
-    const proj = projects.find(p => p.id === selectedProjectId)
-    if (proj && proj.productAreaId !== Number(productAreaId)) {
-      setSelectedProjectId(null)
-    }
-  }, [productAreaId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fieldClass = 'space-y-1.5'
 
@@ -273,26 +275,20 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
 
           {/* Area + Project on one row */}
           <div className="grid grid-cols-2 gap-4">
-            {/* Area — editable when no project selected; inherited (read-only) when project selected */}
+            {/* Area — always editable; with a project it shows the project's area */}
             <div className={cn(fieldClass, 'min-w-0')}>
-              <Label>Area</Label>
-              {selectedProjectId !== null ? (
-                <p className="text-sm text-muted-foreground h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 truncate">
-                  {inheritedArea ? inheritedArea.label : <span className="italic">None (inherited from project)</span>}
-                </p>
-              ) : (
-                <Select value={productAreaId || 'none'} onValueChange={v => setProductAreaId(v === 'none' ? '' : v)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select area" />
-                  </SelectTrigger>
-                  <SelectContent position="popper">
-                    <SelectItem value="none">— Inbox (no area)</SelectItem>
-                    {productAreas.map(a => (
-                      <SelectItem key={a.id} value={a.id.toString()}>{a.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              <Label htmlFor="task-area">Area</Label>
+              <Select value={shownAreaId || 'none'} onValueChange={changeArea}>
+                <SelectTrigger id="task-area" className="w-full">
+                  <SelectValue placeholder="Select area" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="none">— Inbox (no area)</SelectItem>
+                  {productAreas.map(a => (
+                    <SelectItem key={a.id} value={a.id.toString()}>{a.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Project picker */}
@@ -326,6 +322,8 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
                         <CommandItem
                           value="__inbox__"
                           onSelect={() => {
+                            // Out of the project but still in its area
+                            if (selectedProject) setProductAreaId(selectedProject.productAreaId ? String(selectedProject.productAreaId) : '')
                             setSelectedProjectId(null)
                             setProjectOpen(false)
                             setProjectSearch('')
@@ -340,6 +338,8 @@ export function TaskModal({ projectId: initialProjectId, initialProductAreaId, t
                             value={String(p.id)}
                             onSelect={() => {
                               setSelectedProjectId(p.id)
+                              // Kept if the project is later cleared, so the task stays in this area
+                              setProductAreaId(p.productAreaId ? String(p.productAreaId) : '')
                               setProjectOpen(false)
                               setProjectSearch('')
                             }}

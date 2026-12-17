@@ -604,3 +604,70 @@ test('Data Health finds quotes nested by the old line-break bug and fixes the ch
   await page.goto('/notebook?page=1')
   await expect(page.locator('.ProseMirror blockquote')).toHaveCount(1)
 })
+
+test('a task\'s area can be changed after it is created, moving it out of a project in another area', async ({ page }) => {
+  await startFresh(page)
+  const project = (id: number, name: string, areaId: number) => ({
+    id, work_item: name, work_desc: '', rag_status: 'Green', priority_id: null, latest_status: '',
+    product_area_id: areaId, stakeholders: '[]', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00',
+  })
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [
+      { id: 10, type: 'product_area', label: 'Operations', sort_order: 0, color: '' },
+      { id: 11, type: 'product_area', label: 'Legal', sort_order: 1, color: '' },
+    ],
+    tasks: [{ id: 1, project_id: 1, title: 'Chase supplier', description: '', status: 'open', notes: '', tags: '[]', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00' }],
+    workLogEntries: [], contacts: [], notebookPages: [], savedViews: [], trash: [], journalEntries: [],
+    projects: [project(1, 'Vendor Review', 10), project(2, 'Ops Audit', 10), project(3, 'Contract Review', 11)],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+  const savedTask = async () => (await readFolderJson(page, 'myworker-data.json'))?.tasks?.find((t: { id: number }) => t.id === 1)
+
+  // A task in a project shows the project's area, and it can be changed
+  await page.goto('/projects/1?task=1')
+  const dialog = page.getByRole('dialog')
+  const area = dialog.locator('#task-area')
+  const projectButton = dialog.getByRole('combobox').nth(1)
+  await expect(area).toContainText('Operations')
+  await expect(area).toBeEnabled()
+
+  // The same area again keeps the project
+  await area.click()
+  await page.getByRole('option', { name: 'Operations' }).click()
+  await expect(projectButton).toContainText('Vendor Review')
+
+  // Another area takes it out of the project; only that area's projects are offered
+  await area.click()
+  await page.getByRole('option', { name: 'Legal' }).click()
+  await expect(projectButton).toContainText('Inbox (no project)')
+  await projectButton.click()
+  await expect(page.getByRole('option', { name: 'Contract Review' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Ops Audit' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await savedTask())?.product_area_id).toBe(11)
+  expect((await savedTask()).project_id).toBeNull()
+
+  // Moved into a project in the new area
+  await page.goto('/projects/1?task=1')
+  await expect(area).toContainText('Legal')
+  await projectButton.click()
+  await page.getByRole('option', { name: 'Contract Review' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await savedTask())?.project_id).toBe(3)
+
+  // Leaving the project keeps the task in that project's area
+  await page.goto('/projects/3?task=1')
+  await projectButton.click()
+  await page.getByRole('option', { name: /Inbox \(no project\)/ }).click()
+  await expect(area).toContainText('Legal')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await savedTask())?.project_id).toBeNull()
+  expect((await savedTask()).product_area_id).toBe(11)
+})
