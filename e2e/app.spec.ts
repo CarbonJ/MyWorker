@@ -743,3 +743,50 @@ test('Notebook: date sections open and close, a pinned note stays on top in ever
   expect(await text('MyWorkerMarkdown', 'Overview.md')).toContain('# Overview')
   expect(await text('MyWorkerMarkdown', 'Notes', 'Scratch pad.md')).toContain('pinned: true')
 })
+
+test('Notebook: notes filter by #tag, and a note lists related notes with the reason', async ({ page }) => {
+  await startFresh(page)
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+  const note = (id: number, title: string, body: string) => ({ id, title, body, created_at: now, updated_at: now })
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [], tasks: [], workLogEntries: [], contacts: [], savedViews: [], trash: [], journalEntries: [], projects: [],
+    notebookPages: [
+      note(1, 'Vendor meeting', 'With [[Vendor Review]] #vendor-risk'),
+      note(2, 'Risk log', 'Entries for [[Vendor Review]] #Vendor-Risk'),
+      note(3, 'Legal list', '#legal items'),
+      note(4, 'Lunch', 'soup'),
+    ],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+    name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+
+  await page.goto('/notebook')
+  const list = page.getByRole('region', { name: 'Today' })
+  await expect(list).toContainText('Lunch')
+  // The tag menu lists every tag in the notes with its count
+  await page.getByTitle('Show notes with a tag').click()
+  await expect(page.getByRole('button', { name: /#vendor risk\s*2/ })).toBeVisible()
+  await page.getByRole('button', { name: /#vendor risk\s*2/ }).click()
+  await expect(list).toContainText('Vendor meeting')
+  await expect(list).toContainText('Risk log')
+  await expect(list).not.toContainText('Lunch')
+  await expect(list).not.toContainText('Legal list')
+  await page.getByTitle('Show all notes').click()
+  await expect(list).toContainText('Lunch')
+
+  // Related notes: the shared tag and link are the reason; a tag filters the list
+  await list.getByText('Vendor meeting').click()
+  await page.getByRole('button', { name: 'Related notes (1)' }).click()
+  const related = page.getByRole('listitem').filter({ hasText: 'Risk log' })
+  await expect(related).toContainText('#vendor risk')
+  await expect(related).toContainText('Vendor Review')
+  await related.getByTitle('Show notes with this tag').click()
+  await expect(list).not.toContainText('Lunch')
+  await related.getByRole('button', { name: 'Risk log' }).click()
+  await expect(page).toHaveURL(/page=2/)
+})

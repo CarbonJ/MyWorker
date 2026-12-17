@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Trash2, Search, X, FileDown, Star, PanelRight, ArrowUpDown, Check, Pin, PinOff, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
+import { Plus, Trash2, Search, X, FileDown, Star, PanelRight, ArrowUpDown, Check, Pin, PinOff, ChevronRight, ChevronsDownUp, ChevronsUpDown, Hash } from 'lucide-react'
 import { ENTITY_ICONS } from '@/lib/icons'
 import { usePinnedView } from '@/contexts/PinnedViewContext'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,9 @@ import {
   setNotebookPageStarred, setNotebookPagePinned, getTemplatePage,
 } from '@/db/notebook'
 import { DEFAULT_OPEN_GROUPS, groupNotes } from '@/lib/noteGroups'
+import { pageTags } from '@/lib/relatedNotes'
+import { tagLabel } from '@/lib/tags'
+import { RelatedNotes } from '@/components/RelatedNotes'
 import { localToday, utcTimestampToLocalDate } from '@/lib/utils'
 import { loadWeekStartDay } from '@/lib/week'
 import { useWikiEntities } from '@/hooks/useWikiEntities'
@@ -83,6 +86,9 @@ export default function NotebookPage() {
   const [starredOnly, setStarredOnly] = useState(false)
   const [sort, setSort] = useState<NoteSort>(loadNoteSort)
   const [openGroups, setOpenGroups] = useState<Set<string>>(loadOpenGroups)
+  // Show only pages with this #tag (a tagKey), or every page
+  const [tagFilter, setTagFilter] = useState<string | null>(null)
+  const [tagMenuOpen, setTagMenuOpen] = useState(false)
   // The same list every other editor uses (archived projects included), reloaded
   // whenever a page, project, contact or area is created, renamed or deleted.
   const wikiEntities = useWikiEntities()
@@ -286,8 +292,21 @@ export default function NotebookPage() {
   // The open page as last saved (title included) — drives the backlinks panel
   const savedPage = !isNew && selectedId !== null ? pages.find(p => p.id === selectedId) ?? null : null
 
+  // Each page's #tags (title and text), and every tag used in the Notebook with its count
+  const tagsByPage = useMemo(() => new Map(pages.map(p => [p.id, pageTags(p)])), [pages])
+  const notebookTags = useMemo(() => {
+    const counts = new Map<string, { name: string; count: number }>()
+    for (const tags of tagsByPage.values()) {
+      for (const [key, name] of tags) counts.set(key, { name: counts.get(key)?.name ?? name, count: (counts.get(key)?.count ?? 0) + 1 })
+    }
+    return [...counts].map(([key, v]) => ({ key, ...v }))
+      .sort((a, b) => b.count - a.count || tagLabel(a.name).localeCompare(tagLabel(b.name), undefined, { sensitivity: 'base' }))
+  }, [tagsByPage])
+  const tagFilterLabel = tagFilter ? tagLabel(notebookTags.find(t => t.key === tagFilter)?.name ?? tagFilter) : ''
+
   const filteredPages = useMemo(() => {
     let list = starredOnly ? pages.filter(p => p.starred) : pages
+    if (tagFilter) list = list.filter(p => tagsByPage.get(p.id)?.has(tagFilter))
     const q = listSearch.trim().toLowerCase()
     if (q) {
       list = list.filter(p =>
@@ -300,9 +319,16 @@ export default function NotebookPage() {
       sort === 'name' ? (a.title || 'Untitled').localeCompare(b.title || 'Untitled', undefined, { sensitivity: 'base', numeric: true })
         : sort === 'added' ? b.createdAt.localeCompare(a.createdAt)
         : b.updatedAt.localeCompare(a.updatedAt))
-  }, [pages, listSearch, starredOnly, sort])
+  }, [pages, listSearch, starredOnly, sort, tagFilter, tagsByPage])
 
-  const searching = listSearch.trim() !== ''
+  const searching = listSearch.trim() !== '' || tagFilter !== null
+
+  const openPage = (id: number) => {
+    flushSave()
+    pendingCreate.current = null
+    setIsNew(false)
+    setSearchParams({ page: String(id) })
+  }
   const groups = useMemo(() => groupNotes(filteredPages, {
     dateOf: p => utcTimestampToLocalDate(sort === 'added' ? p.createdAt : p.updatedAt) ?? '',
     today: localToday(),
@@ -388,6 +414,35 @@ export default function NotebookPage() {
           >
             <Star className={`h-3.5 w-3.5 ${starredOnly ? 'fill-amber-500' : ''}`} />
           </button>
+          <Popover open={tagMenuOpen} onOpenChange={setTagMenuOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title={tagFilter ? `Showing #${tagFilterLabel}` : 'Show notes with a tag'}
+                className={`h-7 w-7 shrink-0 flex items-center justify-center rounded border transition-colors ${
+                  tagFilter ? 'text-foreground border-foreground/40 bg-accent' : 'text-muted-foreground border-input hover:text-foreground hover:bg-accent'
+                }`}
+              >
+                <Hash className="h-3.5 w-3.5" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56 p-1 max-h-80 overflow-y-auto" align="end">
+              {notebookTags.length === 0 ? (
+                <p className="px-2 py-1.5 text-xs text-muted-foreground">No #tags in your notes yet.</p>
+              ) : notebookTags.map(t => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => { setTagFilter(tagFilter === t.key ? null : t.key); setTagMenuOpen(false) }}
+                  className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded hover:bg-accent text-left"
+                >
+                  <Check className={`h-3.5 w-3.5 shrink-0 ${tagFilter === t.key ? '' : 'invisible'}`} />
+                  <span className="truncate">#{tagLabel(t.name)}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{t.count}</span>
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
           <Popover>
             <PopoverTrigger asChild>
               <button
@@ -422,6 +477,17 @@ export default function NotebookPage() {
             {allOpen ? <ChevronsDownUp className="h-3.5 w-3.5" /> : <ChevronsUpDown className="h-3.5 w-3.5" />}
           </button>
         </div>
+        {tagFilter && (
+          <div className="px-3 py-1.5 border-b shrink-0 flex items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground">Tagged</span>
+            <span className="inline-flex items-center gap-1 px-1.5 rounded bg-muted font-medium">
+              #{tagFilterLabel}
+              <button type="button" onClick={() => setTagFilter(null)} title="Show all notes" className="text-muted-foreground hover:text-foreground">
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto">
           {isNew && !currentPageId.current && (
             <div className="px-3 py-2 bg-accent/40 border-b">
@@ -446,12 +512,7 @@ export default function NotebookPage() {
               {isOpen(group.key) && group.items.map(page => (
             <div
               key={page.id}
-              onClick={() => {
-                flushSave()
-                pendingCreate.current = null
-                setIsNew(false)
-                setSearchParams({ page: String(page.id) })
-              }}
+              onClick={() => openPage(page.id)}
               className={`group px-3 py-2 cursor-pointer flex items-start gap-1 hover:bg-accent transition-colors border-b border-border/50 ${selectedId === page.id && !isNew ? 'bg-accent' : ''}`}
             >
               <div className="flex-1 min-w-0">
@@ -520,7 +581,7 @@ export default function NotebookPage() {
           ))}
           {filteredPages.length === 0 && !isNew && (
             <div className="px-3 py-8 text-center text-xs text-muted-foreground">
-              {listSearch ? 'No pages match.' : starredOnly ? 'No starred notes.' : 'No pages yet.'}
+              {listSearch || tagFilter ? 'No pages match.' : starredOnly ? 'No starred notes.' : 'No pages yet.'}
             </div>
           )}
         </div>
@@ -594,6 +655,7 @@ export default function NotebookPage() {
               {savedPage && (
                 <div className="shrink-0">
                   <BacklinksPanel key={`${savedPage.id}-${savedPage.title}`} targetType="page" targetId={savedPage.id} entityName={savedPage.title || 'Untitled'} />
+                  <RelatedNotes key={savedPage.id} page={savedPage} pages={pages} onOpen={openPage} onTag={setTagFilter} />
                 </div>
               )}
             </div>
