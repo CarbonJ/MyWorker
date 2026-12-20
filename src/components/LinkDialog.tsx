@@ -68,11 +68,14 @@ function LinkForm({ draft, onSubmit, onRemove, onClose }: {
       <form className="space-y-3" onSubmit={e => { e.preventDefault(); e.stopPropagation(); submit() }}>
         <div className="space-y-1">
           <Label htmlFor="link-dialog-text">Text to display</Label>
-          <Input id="link-dialog-text" value={text} onChange={e => setText(e.target.value)} placeholder="Defaults to the URL" />
+          <Input id="link-dialog-text" value={text} onChange={e => setText(e.target.value)} placeholder="Defaults to the URL"
+            // No list of earlier entries: when it is showing, the browser takes the Enter that should insert the link
+            autoComplete="off" />
         </div>
         <div className="space-y-1">
           <Label htmlFor="link-dialog-url">URL</Label>
-          <Input id="link-dialog-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" />
+          <Input id="link-dialog-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…"
+            autoComplete="off" spellCheck={false} />
         </div>
         <DialogFooter className="gap-2">
           {draft.existing && (

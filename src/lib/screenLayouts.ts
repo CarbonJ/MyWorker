@@ -8,7 +8,7 @@ export const LAYOUT_KEYS = [
   // Projects screen filters and sorts
   'myworker:prime-rag2', 'myworker:prime-priority2', 'myworker:prime-area2', 'myworker:prime-status2',
   'myworker:prime-tags2', 'myworker:prime-proj-sorts2', 'myworker:prime-gen-status2', 'myworker:prime-gen-sorts2',
-  'myworker:upcoming-mode',
+  'myworker:upcoming-mode', 'myworker:prime-pane-view', 'myworker:prime-group-area', 'myworker:prime-closed-areas',
   // Project Detail
   'myworker:project-split', 'myworker:pd-task-sorts', 'myworker:pd-filter-statuses', 'myworker:pd-filter-priorities',
   // Dashboard

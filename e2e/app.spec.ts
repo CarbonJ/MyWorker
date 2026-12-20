@@ -859,3 +859,136 @@ test('a checklist line in a note or the Journal becomes a task, and the line is 
   await expect.poll(async () => (await saved())?.tasks?.length).toBe(2)
   expect((await saved()).tasks.find((t: { title: string }) => t.title === 'Prep for Audit Prep')).toMatchObject({ project_id: 2 })
 })
+
+test('the link dialog inserts the link on Enter from either box, in the rich editor and raw markdown', async ({ page }) => {
+  await startFresh(page)
+  await page.goto('/notebook')
+  await page.getByTitle('New page').click()
+  const editor = page.locator('.ProseMirror').last()
+  const dialog = page.getByRole('dialog', { name: 'Insert link' })
+
+  // Selected text: the URL box has focus; Enter inserts
+  await editor.click()
+  await page.keyboard.type('hello world')
+  await page.keyboard.press('Shift+Home')
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await expect(dialog.getByLabel('URL')).toBeFocused()
+  await expect(dialog.getByLabel('URL')).toHaveAttribute('autocomplete', 'off')
+  await expect(dialog.getByLabel('Text to display')).toHaveAttribute('autocomplete', 'off')
+  await page.keyboard.type('example.com')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(editor.locator('a[href="https://example.com"]')).toHaveText('hello world')
+
+  // Nothing selected: fill the URL, go back to the text box, Enter there inserts too
+  await expect(editor).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' ')
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await expect(dialog.getByLabel('Text to display')).toBeFocused()
+  await dialog.getByLabel('URL').fill('example.org')
+  await dialog.getByLabel('Text to display').fill('second')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(editor.locator('a[href="https://example.org"]')).toHaveText('second')
+
+  // Without a URL, Enter does nothing and the dialog stays open
+  await expect(editor).toBeFocused()
+  await page.keyboard.type(' ')
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await expect(dialog.getByLabel('Text to display')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  // Raw markdown
+  await page.getByTitle('Edit raw markdown (view/edit URLs and source)').first().click()
+  const raw = page.locator('textarea').last()
+  await raw.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await page.keyboard.type('raw')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('example.net')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(raw).toHaveValue(/\[raw\]\(https:\/\/example\.net\)$/)
+})
+
+test('Projects screen: sections by Area open and close and are remembered; the screen can show only projects or only tasks', async ({ page }) => {
+  await startFresh(page)
+  const project = (id: number, name: string, areaId: number | null) => ({
+    id, work_item: name, work_desc: '', rag_status: 'Green', latest_status: '', stakeholders: '[]', product_area_id: areaId,
+    tags: '[]', outcome: 'o', business_value: 'b', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00',
+  })
+  const backup = {
+    version: 3, appVersion: '0.0.0',
+    dropdownOptions: [
+      { id: 10, type: 'product_area', label: 'Third Party', sort_order: 1, color: '' },
+      { id: 11, type: 'product_area', label: 'Cyber', sort_order: 0, color: '' },
+      { id: 12, type: 'product_area', label: 'Unused', sort_order: 2, color: '' },
+    ],
+    projects: [project(1, 'Alpha vendor', 10), project(2, 'Zed firewall', 11), project(3, 'Loose project', null)],
+    tasks: [{ id: 1, project_id: null, product_area_id: null, title: 'Inbox chore', description: '', status: 'open', notes: '', tags: '[]', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00' }],
+    workLogEntries: [], contacts: [], notebookPages: [], savedViews: [], trash: [], journalEntries: [],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+
+  await page.goto('/')
+  // Sections follow the Area list order, No area last; an unused area has no section
+  const sections = page.getByRole('button', { name: /^(Cyber|Third Party|No area|Unused) \(\d+\)$/ })
+  await expect(sections).toHaveText([/^Cyber\s*\(1\)$/, /^Third Party\s*\(1\)$/, /^No area\s*\(1\)$/])
+  const rows = page.getByRole('row').filter({ hasText: /Alpha vendor|Zed firewall|Loose project/ })
+  await expect(rows).toHaveText([/Zed firewall/, /Alpha vendor/, /Loose project/])
+
+  // The Review steps through the projects in section order
+  await page.getByRole('button', { name: /^Review \(3\)/ }).click()
+  await expect(page.getByRole('dialog')).toContainText('Zed firewall')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  // Closing a section hides its projects, and it stays closed after a reload
+  const cyber = page.getByRole('button', { name: 'Cyber (1)' })
+  await cyber.click()
+  await expect(cyber).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('row', { name: /Zed firewall/ })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('row', { name: /Alpha vendor/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Zed firewall/ })).toHaveCount(0)
+
+  // Close all / open all
+  await page.getByTitle('Close all area sections').click()
+  await expect(rows).toHaveCount(0)
+  await page.getByTitle('Open all area sections').click()
+  await expect(rows).toHaveCount(3)
+
+  // By area off: one list in the sort order, no sections
+  await page.getByRole('button', { name: 'By area' }).click()
+  await expect(sections).toHaveCount(0)
+  await expect(rows).toHaveText([/Alpha vendor/, /Loose project/, /Zed firewall/])
+  await page.getByRole('button', { name: 'By area' }).click()
+  await expect(sections).toHaveCount(3)
+
+  // Show only the projects, or only General Tasks; the choice is remembered
+  const show = page.getByRole('group', { name: 'Show' })
+  const generalTasks = page.getByText('General Tasks', { exact: true })
+  await expect(generalTasks).toBeVisible()
+  await show.getByRole('button', { name: 'Projects' }).click()
+  await expect(generalTasks).toBeHidden()
+  await expect(rows).toHaveCount(3)
+  await show.getByRole('button', { name: 'Tasks' }).click()
+  await expect(generalTasks).toBeVisible()
+  await expect(page.getByText('Inbox chore')).toBeVisible()
+  await expect(rows).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Inbox chore')).toBeVisible()
+  await expect(page.getByRole('row', { name: /Alpha vendor/ })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Tasks' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Both' }).click()
+  await expect(page.getByRole('row', { name: /Alpha vendor/ })).toBeVisible()
+  await expect(page.getByText('Inbox chore')).toBeVisible()
+})

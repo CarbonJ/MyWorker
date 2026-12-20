@@ -13,8 +13,9 @@ import { useSearch } from '@/contexts/SearchContext'
 import { MultiSelectFilter } from '@/components/ui/MultiSelectFilter'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Calendar } from '@/components/ui/calendar'
-import { Check, Bookmark, X as XIcon, ChevronDown, ClipboardCheck, EyeOff, Eye } from 'lucide-react'
+import { Check, Bookmark, X as XIcon, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardCheck, EyeOff, Eye } from 'lucide-react'
 import { loadHiddenToday, saveHiddenToday } from '@/lib/hiddenToday'
+import { groupProjectsByArea, groupedOrder, type AreaGroup } from '@/lib/projectGroups'
 import { ReviewSession } from '@/components/dashboard/ReviewSession'
 import { loadQuietDays } from '@/lib/projectReview'
 import { pillClass, dotClass, dotOnPillClass, pillClassActive, RAG_ORDER, RAG_OPTIONS, PILL_DIMMED_CLASS } from '@/lib/colors'
@@ -124,6 +125,18 @@ export default function Prime() {
 
   // ── Accordion expand state ─────────────────────────────────────────────────
   const [expandedProjects, setExpandedProjects] = useState<Set<number>>(new Set())
+
+  // ── Focus: which panes show, and Area sections (remembered per browser) ────
+  const [paneView, setPaneView] = useState<PaneView>(() => {
+    const v = localStorage.getItem('myworker:prime-pane-view')
+    return v === 'projects' || v === 'tasks' ? v : 'both'
+  })
+  const [groupByArea, setGroupByArea] = useState(() => localStorage.getItem('myworker:prime-group-area') !== 'false')
+  // Closed sections are remembered (not open ones), so a new area starts open
+  const [closedAreas, setClosedAreas] = useState<Set<string>>(() => new Set(loadArr('myworker:prime-closed-areas', [])))
+  useEffect(() => { localStorage.setItem('myworker:prime-pane-view', paneView) }, [paneView])
+  useEffect(() => { localStorage.setItem('myworker:prime-group-area', String(groupByArea)) }, [groupByArea])
+  useEffect(() => { localStorage.setItem('myworker:prime-closed-areas', JSON.stringify([...closedAreas])) }, [closedAreas])
 
   // ── Right pane: general tasks ──────────────────────────────────────────────
   const [generalStatusFilters, setGeneralStatusFilters] = useState<string[]>(() =>
@@ -650,6 +663,20 @@ export default function Prime() {
 
   const projectsWithTasks = shownProjects.filter(p => (tasksByProject.get(p.id)?.length ?? 0) > 0)
 
+  // Area sections, in the Area list's order; the sort applies within each one
+  const areaGroups = useMemo(
+    () => groupByArea ? groupProjectsByArea(shownProjects, productAreas) : null,
+    [groupByArea, shownProjects, productAreas],
+  )
+  // The Review steps through projects in the order the screen shows them
+  const reviewOrder = areaGroups ? groupedOrder(areaGroups) : shownProjects
+  const toggleArea = (key: string) => setClosedAreas(prev => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
+
   // Options for filter components
   const ragOptions = RAG_OPTIONS.map(o => ({
     value: o.value,
@@ -769,7 +796,7 @@ export default function Prime() {
           disabled={shownProjects.length === 0}
           onClick={() => setReview({
             key: Date.now(),
-            queue: shownProjects.map(p => p.id),
+            queue: reviewOrder.map(p => p.id),
             scopeLabel: areaFilters.length === 1
               ? (productAreas.find(a => String(a.id) === areaFilters[0])?.label ?? 'No area')
               : hasActiveFilters || dueFilter || upcomingMode ? 'Projects shown' : 'All projects',
@@ -780,6 +807,23 @@ export default function Prime() {
           <ClipboardCheck className="h-3.5 w-3.5" />
           Review ({shownProjects.length})
         </button>
+
+        {/* Focus: show both panes, only the projects, or only the general tasks */}
+        <div role="group" aria-label="Show" className="flex items-center">
+          {([
+            { view: 'projects', label: 'Projects', title: 'Show only the projects (hide General Tasks)', rounded: 'rounded-l-md' },
+            { view: 'both', label: 'Both', title: 'Show the projects and General Tasks side by side', rounded: '-ml-px' },
+            { view: 'tasks', label: 'Tasks', title: 'Show only General Tasks (hide the projects)', rounded: 'rounded-r-md -ml-px' },
+          ] as const).map(b => (
+            <button key={b.view} type="button" onClick={() => setPaneView(b.view)} aria-pressed={paneView === b.view}
+              title={b.title}
+              className={`h-8 px-2.5 text-xs border transition-colors ${b.rounded} ${paneView === b.view
+                ? 'bg-accent text-foreground font-medium relative z-10 border-foreground/30'
+                : 'text-muted-foreground hover:text-foreground hover:bg-accent'}`}>
+              {b.label}
+            </button>
+          ))}
+        </div>
 
         {/* Views dropdown — save + apply */}
         <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
@@ -914,14 +958,19 @@ export default function Prime() {
       </div>
 
       {/* ── Split pane ── */}
-      <SplitPane
-        initialSplitPct={70}
-        left={<LeftPane filteredProjects={shownProjects} hiddenCount={hiddenInView} showHidden={showHidden}
+      {(() => {
+        const left = <LeftPane filteredProjects={shownProjects} hiddenCount={hiddenInView} showHidden={showHidden}
           onToggleShowHidden={() => setShowHidden(v => !v)} onUnhideAll={unhideAll} projectSorts={projectSorts} onSort={handleProjectSort} ctx={rowCtx}
           onExpandAll={() => setExpandedProjects(new Set(projectsWithTasks.map(p => p.id)))}
-          onCollapseAll={() => setExpandedProjects(new Set())} />}
-        right={<RightPane generalTasks={generalTasks} generalSorts={generalSorts} onSort={handleGeneralSort} generalStatusFilters={generalStatusFilters} setGeneralStatusFilters={setGeneralStatusFilters} ctx={genCtx} />}
-      />
+          onCollapseAll={() => setExpandedProjects(new Set())}
+          areaGroups={areaGroups} closedAreas={closedAreas} onToggleArea={toggleArea}
+          onToggleGroupByArea={() => setGroupByArea(v => !v)}
+          onSetAllAreas={open => setClosedAreas(open ? new Set() : new Set(areaGroups?.map(g => g.key) ?? []))} />
+        const right = <RightPane generalTasks={generalTasks} generalSorts={generalSorts} onSort={handleGeneralSort} generalStatusFilters={generalStatusFilters} setGeneralStatusFilters={setGeneralStatusFilters} ctx={genCtx} />
+        if (paneView === 'projects') return <div className="flex flex-1 flex-col overflow-hidden min-h-0">{left}</div>
+        if (paneView === 'tasks') return <div className="flex flex-1 flex-col overflow-hidden min-h-0">{right}</div>
+        return <SplitPane initialSplitPct={70} left={left} right={right} />
+      })()}
 
       {review && (
         <ReviewSession
@@ -1021,7 +1070,10 @@ function SortInd({ col, sorts }: { col: ProjectSortKey; sorts: ProjectSortEntry[
   )
 }
 
-function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidden, onUnhideAll, projectSorts, onSort, ctx, onExpandAll, onCollapseAll }: {
+type PaneView = 'both' | 'projects' | 'tasks'
+
+function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidden, onUnhideAll, projectSorts, onSort, ctx, onExpandAll, onCollapseAll,
+  areaGroups, closedAreas, onToggleArea, onToggleGroupByArea, onSetAllAreas }: {
   filteredProjects: Project[]
   /** Projects matching the filters that are done for today */
   hiddenCount: number
@@ -1033,7 +1085,14 @@ function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidde
   ctx: ProjectRowsCtx
   onExpandAll: () => void
   onCollapseAll: () => void
+  /** Area sections, or null when the list isn't grouped */
+  areaGroups: AreaGroup<Project>[] | null
+  closedAreas: Set<string>
+  onToggleArea: (key: string) => void
+  onToggleGroupByArea: () => void
+  onSetAllAreas: (open: boolean) => void
 }) {
+  const allAreasClosed = !!areaGroups && areaGroups.length > 0 && areaGroups.every(g => closedAreas.has(g.key))
   const expandBtn = 'h-5 w-5 flex items-center justify-center border rounded text-xs leading-none hover:bg-accent transition-colors'
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -1045,6 +1104,20 @@ function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidde
         <div className="flex items-center gap-1 ml-1">
           <button type="button" onClick={onExpandAll} className={expandBtn} title="Expand all projects">+</button>
           <button type="button" onClick={onCollapseAll} className={expandBtn} title="Collapse all projects">−</button>
+        </div>
+        {/* Sections by Area */}
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={onToggleGroupByArea} aria-pressed={!!areaGroups}
+            className={`h-5 px-1.5 border rounded text-[11px] leading-none transition-colors ${areaGroups ? 'bg-accent text-foreground border-foreground/30' : 'text-muted-foreground hover:bg-accent'}`}
+            title={areaGroups ? 'Show one list instead of a section per Area' : 'Show a section for each Area'}>
+            By area
+          </button>
+          {areaGroups && areaGroups.length > 0 && (
+            <button type="button" onClick={() => onSetAllAreas(allAreasClosed)} className={expandBtn}
+              title={allAreasClosed ? 'Open all area sections' : 'Close all area sections'}>
+              {allAreasClosed ? <ChevronsUpDown className="h-3 w-3" /> : <ChevronsDownUp className="h-3 w-3" />}
+            </button>
+          )}
         </div>
         {hiddenCount > 0 && (
           <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
@@ -1088,7 +1161,28 @@ function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidde
               </tr>
             </tbody>
           )}
-          {filteredProjects.map(p => <ProjectRows key={p.id} p={p} ctx={ctx} />)}
+          {areaGroups
+            ? areaGroups.map(g => {
+                const open = !closedAreas.has(g.key)
+                return [
+                  <tbody key={`area:${g.key}`} aria-label={`Area ${g.label}`}>
+                    <tr>
+                      <td colSpan={6} className="p-0 border-b bg-muted/40">
+                        <button type="button" onClick={() => onToggleArea(g.key)} aria-expanded={open}
+                          className="w-full flex items-center gap-2 px-2 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-colors"
+                          title={open ? `Close ${g.label}` : `Open ${g.label}`}>
+                          {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                          {g.color && <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass(g.color)}`} />}
+                          <span className="uppercase tracking-wider">{g.label}</span>
+                          <span className="font-normal">({g.projects.length})</span>
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>,
+                  ...(open ? g.projects.map(p => <ProjectRows key={p.id} p={p} ctx={ctx} />) : []),
+                ]
+              })
+            : filteredProjects.map(p => <ProjectRows key={p.id} p={p} ctx={ctx} />)}
         </table>
       </div>
     </div>
