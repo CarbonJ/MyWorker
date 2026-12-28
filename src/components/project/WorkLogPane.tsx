@@ -199,7 +199,8 @@ export function WorkLogPane({ projectId, projectName, workLog, notebookRefs = []
         </div>
       </div>
 
-      <div className="px-3 py-2 border-b bg-muted/30 shrink-0">
+      {/* At most part of the pane, scrolling inside, so a long draft never hides the log or its own Add button */}
+      <div className="px-3 py-2 border-b bg-muted/30 shrink-0 max-h-[60%] overflow-y-auto">
         {/* keyed so each project gets its own draft when moving between projects */}
         <WorkLogEntryForm key={projectId} projectId={projectId} projectName={projectName} onSaved={onSaved} />
       </div>

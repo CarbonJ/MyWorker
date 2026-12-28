@@ -145,8 +145,11 @@ export function ProjectHeader({
   }
 
   // ── Full header ───────────────────────────────────────────────────────────
+  // Capped and scrollable: the screen is a fixed height, so a long status,
+  // outcome or business value would otherwise push the header (and the
+  // panes below it) out of reach
   return (
-    <div className="shrink-0 px-4 py-2 border-b bg-background">
+    <div className="shrink-0 px-4 py-2 border-b bg-background max-h-[50vh] overflow-y-auto" data-testid="project-header">
       <div className="flex items-center justify-between mb-1.5">
         <button onClick={() => navigate(-1)} className="text-sm text-muted-foreground hover:text-foreground">
           ← Back
@@ -188,7 +191,9 @@ export function ProjectHeader({
           </div>
           {project.workDescription && (
             <div>
-              <div className={descExpanded ? undefined : 'line-clamp-3'}>
+              {/* Expanded, a long description scrolls in its own box: the screen is a fixed
+                  height, so letting it grow pushed "Show less" (and the panes) out of reach */}
+              <div className={descExpanded ? 'max-h-[30vh] overflow-y-auto pr-1' : 'line-clamp-3'} data-testid="project-description">
                 <WikiLinkContent className="text-sm text-muted-foreground">{project.workDescription}</WikiLinkContent>
               </div>
               {(project.workDescription.length > DESC_EXPAND_CHAR_THRESHOLD || project.workDescription.split('\n').length > DESC_EXPAND_LINE_THRESHOLD) && (

@@ -1043,3 +1043,171 @@ test('Projects screen: the newest entry, linked note or mention shows as one pla
   await expect(page.getByText(/No activity in \d+d/)).toHaveCount(1)
   await expect(page.getByText(/No activity in \d+d/)).toContainText('last: work log entry')
 })
+
+test('Project Detail: a very long description opens in its own scroll box, so Show less stays in reach', async ({ page }) => {
+  await startFresh(page)
+  const desc = Array.from({ length: 150 }, (_, i) => `Line ${i + 1} of the description`).join('\n\n')
+  const backup = {
+    version: 3, appVersion: '0.0.0', dropdownOptions: [], contacts: [], savedViews: [], trash: [], tasks: [], workLogEntries: [], notebookPages: [], journalEntries: [],
+    projects: [{ id: 1, work_item: 'Long One', work_desc: desc, rag_status: 'Green', latest_status: '', stakeholders: '[]', tags: '[]', outcome: 'o', business_value: 'b',
+      created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00' }],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+
+  await page.setViewportSize({ width: 1300, height: 800 })
+  await page.goto('/projects/1')
+  await page.getByRole('button', { name: 'Show more ↓' }).click()
+  const box = page.getByTestId('project-description')
+  await expect(box).toContainText('Line 150 of the description')
+  // The box scrolls; the toggle and the work log stay on screen
+  expect(await box.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  await box.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect(page.getByText('Line 150 of the description')).toBeInViewport()
+  const less = page.getByRole('button', { name: 'Show less ↑' })
+  await expect(less).toBeInViewport()
+  await expect(page.getByText('Work Log', { exact: true }).first()).toBeInViewport()
+  await less.click()
+  await expect(page.getByRole('button', { name: 'Show more ↓' })).toBeInViewport()
+})
+
+// ── Long text audit: everything typed can always be scrolled into view ─────
+/**
+ * Fails when `locator` can't be brought on screen by scrolling: some ancestor
+ * cuts it off (overflow hidden / clip) or a scroll box's range ends before it.
+ * Then scrolls to it and checks it is visible.
+ */
+async function expectReachable(locator: import('@playwright/test').Locator, what: string) {
+  await expect(locator, what).toBeAttached()
+  const blocked = await locator.evaluate(el => {
+    const name = (a: Element) => `${a.tagName.toLowerCase()}.${String(a.className).split(' ').slice(0, 6).join('.')}`
+    const r = el.getBoundingClientRect()
+    let top = r.top, bottom = r.bottom
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a)
+      if (cs.overflowY === 'visible') continue
+      const ar = a.getBoundingClientRect()
+      if (bottom > ar.bottom + 1 || top < ar.top - 1) {
+        if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') return `cut off by ${name(a)} (overflow-y ${cs.overflowY})`
+        if (bottom - ar.bottom > a.scrollHeight - a.clientHeight - a.scrollTop + 2) return `past the end of scroll box ${name(a)}`
+        top = Math.max(top, ar.top); bottom = Math.min(bottom, ar.bottom)
+      }
+    }
+    if (bottom > innerHeight + 1) {
+      const root = document.scrollingElement!
+      if (root.scrollHeight - innerHeight < bottom - innerHeight - 2 || getComputedStyle(document.body).overflowY === 'hidden')
+        return 'below the window, and the page does not scroll'
+    }
+    return null
+  })
+  expect(blocked, what).toBeNull()
+  await locator.scrollIntoViewIfNeeded()
+  await expect(locator, what).toBeInViewport()
+}
+
+test('long text: every large text field and view can be scrolled to its end, with its buttons in reach', async ({ page }) => {
+  test.setTimeout(120_000)
+  await startFresh(page)
+  const long = (tag: string, lines = 120) => Array.from({ length: lines }, (_, i) => `${tag} line ${i + 1}`).join('\n\n') + `\n\nEND-${tag}`
+  const longLine = (tag: string) => `${'word '.repeat(400)}END-${tag}`
+  const at = '2026-01-05 08:00:00'
+  const today = new Date(); const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  const backup = {
+    version: 3, appVersion: '0.0.0', savedViews: [], trash: [],
+    dropdownOptions: [{ id: 10, type: 'product_area', label: 'Area', sort_order: 0, color: '' }],
+    projects: [{ id: 1, work_item: 'Long Project', work_desc: long('DESC'), rag_status: 'Green', latest_status: longLine('STATUS'), stakeholders: '[]',
+      product_area_id: 10, tags: '[]', outcome: longLine('OUTCOME'), business_value: longLine('VALUE'), weekly_update: 1, created_at: at, updated_at: at }],
+    tasks: [{ id: 1, project_id: 1, title: 'Long task', description: long('TDESC'), notes: long('TNOTES'), status: 'open', tags: '[]', created_at: at, updated_at: at }],
+    workLogEntries: [{ id: 1, project_id: 1, note: long('LOG'), is_system: 0, created_at: at }],
+    notebookPages: [{ id: 1, title: 'Long note', body: long('NOTE'), is_home: 1, created_at: at, updated_at: at }],
+    journalEntries: [{ id: 1, entry_date: ymd, body: long('JOURNAL'), created_at: at, updated_at: at }],
+    contacts: [{ id: 1, name: 'Long Contact', role: '', group_name: '', notes: long('CNOTES'), whos_who: '', tags: '[]', created_at: at, updated_at: at }],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const end = (tag: string) => page.getByText(`END-${tag}`, { exact: false }).last()
+
+  // Project Detail: header (description opened, status, outcome, value), the work log, the task list
+  await page.goto('/projects/1')
+  await page.getByRole('button', { name: 'Show more ↓' }).click()
+  for (const tag of ['DESC', 'STATUS', 'OUTCOME', 'VALUE', 'LOG']) await expectReachable(end(tag), `Project Detail ${tag}`)
+  await expectReachable(page.getByRole('button', { name: 'Show less ↑' }), 'Show less')
+  await expectReachable(page.locator('#worklog-entry-note'), 'new work log entry box')
+  await expectReachable(page.getByText('Long task').first(), 'task row')
+
+  // Editing the work log entry: the end of the text and Save
+  await page.getByText('LOG line 1', { exact: true }).hover()
+  await page.getByTitle('Edit entry').click()
+  await expectReachable(end('LOG'), 'work log edit text')
+  await expectReachable(page.getByRole('button', { name: 'Save', exact: true }), 'work log edit Save')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // A long new work log entry while typing
+  await page.locator('#worklog-entry-note').click()
+  await page.keyboard.insertText(long('NEWLOG', 60))
+  await expectReachable(end('NEWLOG'), 'new work log entry text')
+  await expectReachable(page.getByRole('button', { name: '+ Add Entry' }), 'new work log entry Add')
+
+  // Task modal: description and notes, and Save
+  await page.getByText('Long task').first().click()
+  const task = page.getByRole('dialog')
+  await expect(task).toBeVisible()
+  for (const tag of ['TDESC', 'TNOTES']) await expectReachable(task.getByText(`END-${tag}`).last(), `Task modal ${tag}`)
+  await expectReachable(task.getByRole('button', { name: /^Save/ }).first(), 'Task modal Save')
+  await page.keyboard.press('Escape')
+  await expect(task).toBeHidden()
+
+  // Edit project dialog
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  const pm = page.getByRole('dialog')
+  for (const tag of ['DESC']) await expectReachable(pm.getByText(`END-${tag}`).last(), `Project modal ${tag}`)
+  await expectReachable(pm.getByRole('button', { name: /^Save/ }).first(), 'Project modal Save')
+  await page.keyboard.press('Escape')
+
+  // Close Project dialog: its box dragged taller than the window still leaves the buttons in reach
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: '✓ Mark Complete' }).click()
+  const close = page.getByRole('dialog', { name: 'Close Project' })
+  await expect(close).toBeVisible()
+  await close.locator('textarea').evaluate(el => { (el as HTMLElement).style.height = '3000px' })
+  await expectReachable(close.getByRole('button', { name: 'Cancel' }), 'Close Project Cancel')
+  await close.getByRole('button', { name: 'Cancel' }).click()
+
+  // Weekly update dialog
+  await page.getByRole('button', { name: /Weekly update/ }).click()
+  const wu = page.getByRole('dialog')
+  await expect(wu).toBeVisible()
+  await expectReachable(wu.getByRole('button', { name: 'Copy & save to work log' }), 'Weekly update Save')
+  await page.keyboard.press('Escape')
+
+  // Notebook page
+  await page.goto('/notebook?page=1')
+  await expectReachable(end('NOTE'), 'Notebook page')
+
+  // Journal and its Home note
+  await page.goto('/journal')
+  await expectReachable(end('JOURNAL'), 'Journal entry')
+  await expectReachable(end('NOTE'), 'Journal Home note')
+
+  // Contacts: shown and edited
+  await page.goto('/contacts')
+  await page.getByText('Long Contact').first().click()
+  await expectReachable(end('CNOTES'), 'Contact notes')
+  await page.getByText('Long Contact').first().hover()
+  await page.getByTitle('Edit contact').first().click()
+  await expectReachable(end('CNOTES'), 'Contact edit notes')
+  await expectReachable(page.getByRole('button', { name: /^Save/ }).first(), 'Contact Save')
+
+  // Weekly Review card
+  await page.goto('/')
+  await page.getByRole('button', { name: /^Review \(1\)/ }).click()
+  const review = page.getByRole('dialog')
+  await expect(review).toBeVisible()
+  for (const tag of ['STATUS', 'LOG']) await expectReachable(review.getByText(`END-${tag}`).last(), `Review ${tag}`)
+  await expectReachable(review.getByRole('button', { name: /Reviewed & next|Reviewed/ }).first(), 'Review button')
+})

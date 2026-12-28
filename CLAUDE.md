@@ -141,6 +141,7 @@ The nav bar keeps Dashboard, Reports and Archive in a **More** menu (`MORE_ITEMS
 - Use `insert()` for INSERTs that need the new id, `run()` for other single writes, and `exec()` inside explicit transactions followed by one `persistToUserFolder()`.
 - Derived data (`fts_index`, `notebook_links`) must never trigger a folder write.
 - Never `DELETE` a user record directly — go through `moveToTrash()`.
+- Long text must always be reachable: a dialog is capped at the window height and scrolls (`ui/dialog.tsx`), `Textarea` at 60vh, the Project Detail header at 50vh (the opened description in its own 30vh box, so Show less stays in view) and the Work Log's new-entry area at 60% of the pane. `e2e` "long text" checks every large field and view with `expectReachable` (fails when an ancestor cuts content off); add new long-text places to it.
 - A read that fills a screen never fails silently: `.catch(loadFailed('what'))` (`src/lib/loadFailed.ts`) logs and shows a toast. An editor whose saved text must not be replaced (e.g. the Journal) only appears once its content has loaded.
 - Hex colours (`#fff`, `#a1b2c3`) are not tags (`isHexColour` in `src/lib/tags.ts`).
 - Resolve `[[link]]` names only through `findWikiEntity` / `wikiLinkKey` (`src/lib/wikiLinks.ts`); archived projects are link targets.
