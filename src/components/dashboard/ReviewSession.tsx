@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import type { DropdownOption, Project, RagStatus, Task, WorkLogEntry } from '@/types'
 import { getProjectById, markProjectReviewed, setProjectSnooze, updateProject } from '@/db/projects'
 import { getWorkLogByProject, addWorkLogEntry } from '@/db/workLog'
+import { getLinkedNoteTimes } from '@/db/links'
 import { getTasksByProject, createTask } from '@/db/tasks'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,7 @@ interface Card {
   project: Project
   logs: WorkLogEntry[]
   tasks: Task[]
+  linkedNotes: { projectId: number; at: string }[]
 }
 
 export function ReviewSession({ queue, scopeLabel, onClose, onChanged, onOpenProject, productAreas, priorities, projectStatuses, quietAfter }: {
@@ -140,8 +142,8 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
   const [now] = useState(Date.now)
 
   const fetchCard = useCallback(async (): Promise<Card | null> => {
-    const [project, logs, tasks] = await Promise.all([getProjectById(projectId), getWorkLogByProject(projectId), getTasksByProject(projectId)])
-    return project ? { project, logs, tasks } : null
+    const [project, logs, tasks, linkedNotes] = await Promise.all([getProjectById(projectId), getWorkLogByProject(projectId), getTasksByProject(projectId), getLinkedNoteTimes(projectId)])
+    return project ? { project, logs, tasks, linkedNotes } : null
   }, [projectId])
   /** Re-read after a change made from this card. */
   const loadCard = async () => setCard(await fetchCard())
@@ -224,7 +226,7 @@ function ReviewCard({ projectId, isFirst, flushRef, onMove, onReviewed, onChange
 
   const p = card?.project
   const openTasks = (card?.tasks ?? []).filter(t => t.status !== 'done')
-  const reasons = card ? attentionReasons(card.project, indexActivity(card.tasks, card.logs), localToday(), now, quietAfter) : []
+  const reasons = card ? attentionReasons(card.project, indexActivity(card.tasks, card.logs, card.linkedNotes), localToday(), now, quietAfter) : []
   const area = productAreas.find(a => a.id === p?.productAreaId)
   const priority = priorities.find(o => o.id === p?.priorityId)
   const status = projectStatuses.find(o => o.id === p?.statusId)

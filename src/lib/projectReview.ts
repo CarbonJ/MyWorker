@@ -78,7 +78,7 @@ export function isReviewDue(reviewedAt: string | null, cycleDays: number, now: n
   return !reviewedAt || daysSince(reviewedAt, now) >= cycleDays
 }
 
-export type ActivitySource = 'work_log' | 'task_update' | 'status' | 'task_added' | 'task_completed'
+export type ActivitySource = 'work_log' | 'task_update' | 'status' | 'task_added' | 'task_completed' | 'linked_note'
 
 export interface Activity {
   /** UTC timestamp of the activity */
@@ -95,7 +95,11 @@ export interface ProjectActivity {
   lastEvent: Map<number, Activity>
 }
 
-export function indexActivity(tasks: Task[], workLog: WorkLogEntry[]): ProjectActivity {
+/**
+ * `linkedNotes`: notebook pages linking to a project, dated by their last edit —
+ * meeting notes and the like count as work on the project.
+ */
+export function indexActivity(tasks: Task[], workLog: WorkLogEntry[], linkedNotes: { projectId: number; at: string }[] = []): ProjectActivity {
   const openTasks = new Map<number, Task[]>()
   const lastEvent = new Map<number, Activity>()
   const note = (projectId: number, at: string | null, source: ActivitySource) => {
@@ -116,6 +120,7 @@ export function indexActivity(tasks: Task[], workLog: WorkLogEntry[]): ProjectAc
     const cur = lastLog.get(e.projectId)
     if (!cur || utcMs(e.createdAt) > utcMs(cur.createdAt)) lastLog.set(e.projectId, e)
   }
+  for (const n of linkedNotes) note(n.projectId, n.at, 'linked_note')
   return { openTasks, lastLog, lastEvent }
 }
 
@@ -138,6 +143,7 @@ export function activityLabel(source: ActivitySource): string {
     case 'status':         return 'status update'
     case 'task_added':     return 'task added'
     case 'task_completed': return 'task completed'
+    case 'linked_note':    return 'linked note edited'
   }
 }
 
@@ -205,7 +211,7 @@ export function reasonDetail(r: AttentionReason, quietAfter = STALE_DAYS): strin
     case 'overdue':       return `The project's due date (${fmtDate(r.date)}) has passed. Clears when you move the due date or mark the project complete.`
     case 'overdue_tasks': return `Open tasks past their due date — clears when each is done or given a new due date:${list(r.titles)}`
     case 'follow_up':     return `Tasks waiting on someone whose follow-up date has arrived — clears when you change the follow-up date, stop waiting or finish the task:${list(r.titles)}`
-    case 'stale':         return `No work log entry, status update, or task added or completed in the last ${quietAfter} days (the "Quiet after" setting). Clears with any of those; marking reviewed does not count.`
+    case 'stale':         return `No work log entry, linked note, status update, or task added or completed in the last ${quietAfter} days (the "Quiet after" setting). Clears with any of those; marking reviewed does not count.`
     case 'no_open_tasks': return 'No open or in-progress task. Clears when the project has a next task.'
     case 'due_today':     return 'The project itself is due today. Clears tomorrow (then it shows as overdue unless you move the date or mark it complete).'
     case 'weekly_update': return 'This project is flagged for a weekly update and none has been saved this week. Clears when you save one (Project Detail → Weekly update).'

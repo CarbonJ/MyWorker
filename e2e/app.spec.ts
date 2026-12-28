@@ -992,3 +992,54 @@ test('Projects screen: sections by Area open and close and are remembered; the s
   await expect(page.getByRole('row', { name: /Alpha vendor/ })).toBeVisible()
   await expect(page.getByText('Inbox chore')).toBeVisible()
 })
+
+test('Projects screen: the newest entry, linked note or mention shows as one plain line with links kept; a linked note counts as activity', async ({ page }) => {
+  await startFresh(page)
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
+  const project = (id: number, name: string) => ({
+    id, work_item: name, work_desc: '', rag_status: 'Green', latest_status: '', stakeholders: '[]', product_area_id: null,
+    tags: '[]', outcome: 'o', business_value: 'b', created_at: ago(90), updated_at: ago(90),
+  })
+  const backup = {
+    version: 3, appVersion: '0.0.0', dropdownOptions: [], contacts: [], savedViews: [], trash: [], tasks: [],
+    projects: [project(1, 'Heading Log'), project(2, 'Meeting Notes'), project(3, 'Journal Talk'), project(4, 'Quiet Control')],
+    workLogEntries: [
+      { id: 1, project_id: 1, note: '## Vendor call\n\nAgreed **new** dates with [[Meeting Notes]] and https://example.com/x', is_system: 0, created_at: ago(1) },
+      { id: 2, project_id: 2, note: 'Old entry', is_system: 0, created_at: ago(40) },
+      { id: 3, project_id: 3, note: 'Older entry', is_system: 0, created_at: ago(5) },
+      { id: 4, project_id: 4, note: 'Quiet entry', is_system: 0, created_at: ago(40) },
+    ],
+    notebookPages: [{ id: 1, title: 'Vendor sync', body: '# Vendor sync\n\n- Attendees for [[Meeting Notes]]: _Sam_', created_at: ago(60), updated_at: ago(0) }],
+    journalEntries: [{ id: 1, entry_date: ago(0).slice(0, 10), body: 'Talked about\n> [[Journal Talk]] scope', updated_at: ago(0) }],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+
+  await page.goto('/')
+  const line = (name: string) => page.locator('tbody', { has: page.getByTitle(name, { exact: true }) }).getByTestId('latest-line')
+  // A work log entry: the heading is skipped, markers are gone, links stay links
+  await expect(line('Heading Log')).toHaveText('Agreed new dates with Meeting Notes and https://example.com/x')
+  await expect(line('Heading Log').locator('h1, h2, strong, .prose')).toHaveCount(0)
+  await expect(line('Heading Log').getByRole('link', { name: 'https://example.com/x' })).toHaveAttribute('href', 'https://example.com/x')
+  // A linked note edited today is newer than the project's own entry
+  await expect(line('Meeting Notes')).toHaveText('Vendor sync — Attendees for Meeting Notes: Sam')
+  // A Journal mention today
+  await expect(line('Journal Talk')).toContainText('Journal ')
+  await expect(line('Journal Talk')).toContainText('— Journal Talk scope')
+  await expect(line('Quiet Control')).toHaveText('Quiet entry')
+
+  // The wiki link opens its project, not the row's project
+  await line('Heading Log').getByRole('link', { name: 'Meeting Notes' }).click()
+  await expect(page).toHaveURL(/\/projects\/2$/)
+  // The note's title opens the note
+  await page.goto('/')
+  await line('Meeting Notes').getByRole('link', { name: 'Vendor sync' }).click()
+  await expect(page).toHaveURL(/\/notebook\?page=1$/)
+
+  // Dashboard: the linked note counts as activity; the control project is still quiet
+  await page.goto('/reporting')
+  await expect(page.getByText(/No activity in \d+d/)).toHaveCount(1)
+  await expect(page.getByText(/No activity in \d+d/)).toContainText('last: work log entry')
+})

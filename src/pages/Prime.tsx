@@ -16,6 +16,15 @@ import { Calendar } from '@/components/ui/calendar'
 import { Check, Bookmark, X as XIcon, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ClipboardCheck, EyeOff, Eye } from 'lucide-react'
 import { loadHiddenToday, saveHiddenToday } from '@/lib/hiddenToday'
 import { groupProjectsByArea, groupedOrder, type AreaGroup } from '@/lib/projectGroups'
+import { getProjectLinkItems } from '@/db/links'
+import { newestPerProject, logItems, type LatestItem } from '@/lib/projectLatest'
+import { firstContentLine, plainSegments } from '@/lib/plainLine'
+import { findWikiEntity } from '@/lib/wikiLinks'
+import { entityRoute } from '@/lib/wikiRoutes'
+import { recordRoute } from '@/lib/refRoutes'
+import { ENTITY_ICONS } from '@/lib/icons'
+import { useWikiEntities } from '@/hooks/useWikiEntities'
+import type { WikiEntity } from '@/types'
 import { ReviewSession } from '@/components/dashboard/ReviewSession'
 import { loadQuietDays } from '@/lib/projectReview'
 import { pillClass, dotClass, dotOnPillClass, pillClassActive, RAG_ORDER, RAG_OPTIONS, PILL_DIMMED_CLASS } from '@/lib/colors'
@@ -29,7 +38,6 @@ import { TaskModal } from '@/components/TaskModal'
 import { RecurringCompleteDialog } from '@/components/RecurringCompleteDialog'
 import { ProjectModal } from '@/components/ProjectModal'
 import { CalendarIcon, RotateCcw, RefreshCw } from 'lucide-react'
-import { MarkdownContent } from '@/components/MarkdownContent'
 import { WaitingChip } from '@/components/WaitingChip'
 import { isFollowUpBetween } from '@/lib/waiting'
 import { matchesDueMode, parseDueMode, type DueMode } from '@/lib/dueFilter'
@@ -42,6 +50,8 @@ interface PageData {
   projectStatuses: DropdownOption[]
   allTasks: Task[]
   latestLogByProject: WorkLogEntry[]
+  /** Notes linking to each project and other records mentioning it */
+  linkItems: { projectId: number; item: LatestItem }[]
 }
 
 type ProjectSortKey = 'workItem' | 'rag' | 'priority' | 'status' | 'statusComment'
@@ -201,15 +211,16 @@ export default function Prime() {
 
   const { data, reload, patchData } = useDataLoader<PageData>(
     async () => {
-      const [projects, priorities, productAreas, projectStatuses, allTasks, latestLogByProject] = await Promise.all([
+      const [projects, priorities, productAreas, projectStatuses, allTasks, latestLogByProject, linkItems] = await Promise.all([
         getAllProjects(),
         getDropdownOptions('priority'),
         getDropdownOptions('product_area'),
         getDropdownOptions('project_status'),
         getAllTasks(),
         getLatestWorkLogPerProject(),
+        getProjectLinkItems(),
       ])
-      return { projects, priorities, productAreas, projectStatuses, allTasks, latestLogByProject }
+      return { projects, priorities, productAreas, projectStatuses, allTasks, latestLogByProject, linkItems }
     },
     'Failed to load Prime view',
   )
@@ -263,14 +274,12 @@ export default function Prime() {
     load().catch(console.error)
   }, [])
 
-  /** Latest work log entry per project */
-  const latestLogByProjectMap = useMemo(() => {
-    const map = new Map<number, WorkLogEntry>()
-    for (const entry of (data?.latestLogByProject ?? [])) {
-      map.set(entry.projectId, entry)
-    }
-    return map
-  }, [data?.latestLogByProject])
+  /** Newest thing written about each project: its work log, a note linking to it, or a mention elsewhere */
+  const latestByProject = useMemo(
+    () => newestPerProject([...logItems(data?.latestLogByProject ?? []), ...(data?.linkItems ?? [])]),
+    [data?.latestLogByProject, data?.linkItems],
+  )
+  const wikiEntities = useWikiEntities()
 
   /** Project IDs that have at least one task matching the current search query */
   const projectIdsWithMatchingTasks = useMemo(() => {
@@ -698,7 +707,7 @@ export default function Prime() {
 
   const rowCtx: ProjectRowsCtx = {
     expandedProjects, tasksByProject, overdueProjectIds, taskCountsByProject,
-    latestLogByProjectMap, wiStyle, priorities, projectStatuses,
+    latestByProject, wikiEntities, wiStyle, priorities, projectStatuses,
     openDueDatePopover, setOpenDueDatePopover, toggleProject, saveProjectField,
     cycleTaskStatus, saveDueDate, assignTaskToProject, openTaskModal,
     addTagFilter: (tag: string) => setTagFilters(prev => prev.includes(tag) ? prev : [...prev, tag]),
@@ -1029,7 +1038,8 @@ interface ProjectRowsCtx {
   tasksByProject: Map<number, Task[]>
   overdueProjectIds: Set<number>
   taskCountsByProject: Map<number, { open: number; inProgress: number }>
-  latestLogByProjectMap: Map<number, WorkLogEntry>
+  latestByProject: Map<number, LatestItem>
+  wikiEntities: WikiEntity[]
   wiStyle: CSSProperties
   priorities: DropdownOption[]
   projectStatuses: DropdownOption[]
@@ -1192,7 +1202,7 @@ function LeftPane({ filteredProjects, hiddenCount, showHidden, onToggleShowHidde
 function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
   const {
     expandedProjects, tasksByProject, overdueProjectIds, taskCountsByProject,
-    latestLogByProjectMap, wiStyle, priorities, projectStatuses,
+    latestByProject, wikiEntities, wiStyle, priorities, projectStatuses,
     openDueDatePopover, setOpenDueDatePopover, toggleProject, saveProjectField,
     cycleTaskStatus, saveDueDate, assignTaskToProject, addTagFilter, openTaskModal,
     hiddenToday, setHidden,
@@ -1204,7 +1214,7 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
   const hasTasks   = projTasks.length > 0
   const hasOverdue = overdueProjectIds.has(p.id)
   const counts     = taskCountsByProject.get(p.id)
-  const latestLog  = latestLogByProjectMap.get(p.id)
+  const latest     = latestByProject.get(p.id)
 
   return (
     <tbody
@@ -1406,17 +1416,15 @@ function ProjectRows({ p, ctx }: { p: Project; ctx: ProjectRowsCtx }) {
         </td>
       </tr>
 
-      {/* TR2 — latest work log entry (capped to work-item column to avoid horizontal scroll) */}
+      {/* TR2 — newest entry, note or mention, as one plain line (capped to the work-item column) */}
       <tr
         onClick={() => navigate(`/projects/${p.id}`)}
         className="group-hover/proj:bg-blue-50/40 dark:group-hover/proj:bg-blue-950/10 cursor-pointer transition-colors border-b border-border"
       >
         <td className="w-10" />
         <td className="px-3 pb-1.5 pt-0 overflow-hidden max-w-0">
-          <div className="truncate text-muted-foreground/70 [&_.prose]:!text-xs [&_p]:m-0 [&_p]:inline">
-            {latestLog
-              ? <MarkdownContent>{latestLog.note.split('\n')[0]}</MarkdownContent>
-              : <span className="text-xs">—</span>}
+          <div className="truncate text-xs text-muted-foreground/80" data-testid="latest-line">
+            {latest ? <LatestLine item={latest} entities={wikiEntities} /> : '—'}
           </div>
         </td>
         <td colSpan={4} />
@@ -1710,5 +1718,61 @@ function GeneralTaskRow({ t, ctx }: { t: Task; ctx: GeneralTaskRowCtx }) {
         </div>
       )}
     </div>
+  )
+}
+
+// ── The newest entry, note or mention for a project, as plain text ────────
+const LINK_CLASS = 'text-blue-600 dark:text-blue-400 hover:underline'
+
+/** Plain words with [[links]] and web addresses kept as blue links (they open without opening the project). */
+function PlainLine({ line, entities }: { line: string; entities: WikiEntity[] }) {
+  const navigate = useNavigate()
+  return (
+    <>
+      {plainSegments(line).map((seg, i) => {
+        if (seg.kind === 'text') return <span key={i}>{seg.text}</span>
+        if (seg.kind === 'url') {
+          return (
+            <a key={i} href={seg.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}
+              onClick={e => e.stopPropagation()}>{seg.text}</a>
+          )
+        }
+        const entity = findWikiEntity(entities, seg.name)
+        if (!entity) return <span key={i}>{seg.name}</span>
+        const open = () => navigate(entityRoute(entity))
+        return (
+          <span key={i} role="link" tabIndex={0} className={`${LINK_CLASS} cursor-pointer`}
+            onClick={e => { e.stopPropagation(); open() }}
+            onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); open() } }}>
+            {seg.name}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
+function LatestLine({ item, entities }: { item: LatestItem; entities: WikiEntity[] }) {
+  const navigate = useNavigate()
+  if (item.kind === 'log') return <PlainLine line={firstContentLine(item.entry.note)} entities={entities} />
+
+  const isNote = item.kind === 'note'
+  const Icon = isNote ? ENTITY_ICONS.note : ENTITY_ICONS[item.sourceType]
+  const label = isNote ? item.title : item.sourceType === 'journal' ? `Journal ${fmtDate(item.title)}` : item.title
+  const route = isNote
+    ? `/notebook?page=${item.pageId}`
+    : recordRoute({ sourceType: item.sourceType, id: item.id, projectId: item.sourceProjectId, title: item.title })
+  const open = () => navigate(route)
+  return (
+    <>
+      <Icon className="inline h-3 w-3 mr-1 -mt-px align-middle" aria-hidden />
+      <span role="link" tabIndex={0} className={`${LINK_CLASS} cursor-pointer`}
+        title={isNote ? 'Open this note' : 'Open where this project is mentioned'}
+        onClick={e => { e.stopPropagation(); open() }}
+        onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); open() } }}>
+        {label}
+      </span>
+      {item.line && <> — <PlainLine line={item.line} entities={entities} /></>}
+    </>
   )
 }

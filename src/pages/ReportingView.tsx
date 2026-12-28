@@ -8,6 +8,7 @@ import { getAllProjects, markProjectReviewed, restoreProjectReviewed, setProject
 import { getDropdownOptions } from '@/db/dropdownOptions'
 import { getAllTasks, updateTask } from '@/db/tasks'
 import { getAllWorkLogEntries } from '@/db/workLog'
+import { getLinkedNoteTimes } from '@/db/links'
 import { getSavedViewsForPage, upsertSavedView, deleteSavedView } from '@/db/savedViews'
 import type { Project, DropdownOption, RagStatus, Task, WorkLogEntry } from '@/types'
 import { Button } from '@/components/ui/button'
@@ -57,6 +58,7 @@ interface PageData {
   projectStatuses: DropdownOption[]
   allTasks: Task[]
   allWorkLog: WorkLogEntry[]
+  linkedNotes: { projectId: number; at: string }[]
 }
 
 function ExpandableText({ children, textKey }: { children: ReactNode; textKey: string }) {
@@ -184,15 +186,16 @@ export default function ReportingView() {
 
   const { data, reload: load, patchData } = useDataLoader<PageData>(
     async () => {
-      const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog] = await Promise.all([
+      const [projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog, linkedNotes] = await Promise.all([
         getAllProjects(),
         getDropdownOptions('priority'),
         getDropdownOptions('product_area'),
         getDropdownOptions('project_status'),
         getAllTasks(),
         getAllWorkLogEntries(),
+        getLinkedNoteTimes(),
       ])
-      return { projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog }
+      return { projects, priorities, productAreas, projectStatuses, allTasks, allWorkLog, linkedNotes }
     },
     'Failed to load projects',
   )
@@ -246,8 +249,9 @@ export default function ReportingView() {
 
   // ── Staleness map (independent of project filtering) ─────────────────────────
 
-  // Work log, status updates and task changes all count as activity (lib/projectReview.ts)
-  const activity = useMemo(() => indexActivity(allTasks, allWorkLog), [allTasks, allWorkLog])
+  // Work log, linked notes, status updates and task changes all count as activity (lib/projectReview.ts)
+  const linkedNotes = data?.linkedNotes
+  const activity = useMemo(() => indexActivity(allTasks, allWorkLog, linkedNotes), [allTasks, allWorkLog, linkedNotes])
 
   // Days since each project's last activity (since it was created, when there has been none)
   const stalenessMap = useMemo(

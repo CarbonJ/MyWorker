@@ -10,7 +10,9 @@
 import { query } from './index'
 import { rebuildAllLinks } from './notebook'
 import { SOURCES, rewriteRecords, snippetAround, type TagRef } from './tags'
-import { indexOfWikiLink, replaceWikiLink } from '@/lib/wikiLinks'
+import { findWikiLinks, indexOfWikiLink, replaceWikiLink, wikiLinkKey } from '@/lib/wikiLinks'
+import { firstContentLine, lineWithLink } from '@/lib/plainLine'
+import type { LatestItem } from '@/lib/projectLatest'
 
 /**
  * Window event fired after links were rewritten, or a linkable entity was
@@ -91,4 +93,75 @@ export async function getMentions(name: string): Promise<TagRef[]> {
     }
   }
   return refs.sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/**
+ * For the Projects screen and the Dashboard: every notebook page that links to
+ * a project, and every other record that mentions one, as one item per record
+ * and project. Notes come from the notebook_links index (dated by their last
+ * edit); mentions are found by scanning the same records as getMentions(), in
+ * one pass for all projects. A record never counts as a mention of the project
+ * it belongs to.
+ */
+export async function getProjectLinkItems(): Promise<{ projectId: number; item: LatestItem }[]> {
+  const out: { projectId: number; item: LatestItem }[] = []
+
+  const notes = await query(
+    `SELECT nl.target_id AS project_id, np.id, np.title, np.body, np.updated_at
+     FROM notebook_links nl JOIN notebook_pages np ON np.id = nl.source_page_id
+     WHERE nl.target_type = 'project'`,
+  )
+  for (const row of notes) {
+    const body = (row.body as string) ?? ''
+    out.push({
+      projectId: row.project_id as number,
+      item: { kind: 'note', at: row.updated_at as string, pageId: row.id as number, title: (row.title as string) || 'Untitled', line: firstContentLine(body) },
+    })
+  }
+
+  // Project names by link key (two projects can share a name: a link reaches both, as in getMentions)
+  const byKey = new Map<string, { id: number; name: string }[]>()
+  for (const row of await query(`SELECT id, work_item FROM projects`)) {
+    const key = wikiLinkKey(row.work_item as string)
+    if (!key) continue
+    byKey.set(key, [...(byKey.get(key) ?? []), { id: row.id as number, name: row.work_item as string }])
+  }
+  if (byKey.size === 0) return out
+
+  for (const src of SOURCES) {
+    if (src.type === 'note') continue
+    const where = src.textColumns.map(c => `${c} LIKE '%[%'`).join(' OR ')
+    for (const row of await query(`SELECT * FROM (${src.select}) WHERE ${where}`)) {
+      const sourceProjectId = (row.project_id as number | null) ?? null
+      const seen = new Set<number>()
+      for (const col of src.textColumns) {
+        const text = (row[col] as string | null) ?? ''
+        for (const link of findWikiLinks(text)) {
+          for (const p of byKey.get(wikiLinkKey(link.name)) ?? []) {
+            if (seen.has(p.id) || (src.type === 'project' ? row.id === p.id : sourceProjectId === p.id)) continue
+            seen.add(p.id)
+            out.push({
+              projectId: p.id,
+              item: {
+                kind: 'mention', at: (row.date as string) ?? '', sourceType: src.type, id: row.id as number, sourceProjectId,
+                title: (row.title as string) || 'Untitled', line: lineWithLink(text, p.name),
+              },
+            })
+          }
+        }
+      }
+    }
+  }
+  return out
+}
+
+/** When each notebook page linking to a project was last edited (one row per page and project; all projects, or one). */
+export async function getLinkedNoteTimes(projectId?: number): Promise<{ projectId: number; at: string }[]> {
+  const rows = await query(
+    `SELECT nl.target_id AS project_id, np.updated_at
+     FROM notebook_links nl JOIN notebook_pages np ON np.id = nl.source_page_id
+     WHERE nl.target_type = 'project'${projectId === undefined ? '' : ' AND nl.target_id = ?'}`,
+    projectId === undefined ? [] : [projectId],
+  )
+  return rows.map(r => ({ projectId: r.project_id as number, at: r.updated_at as string }))
 }

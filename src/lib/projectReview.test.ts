@@ -39,6 +39,16 @@ describe('attention reasons', () => {
     expect(kinds(project(), [task()], [...quiet, log('2026-11-30 09:00:00', 1, true)])).toEqual([])
   })
 
+  it('counts a linked note being edited as activity, and says so', () => {
+    const quiet = [log('2026-11-10 09:00:00')]
+    const notes = [{ projectId: 1, at: '2026-11-29 09:00:00' }, { projectId: 2, at: '2026-11-30 09:00:00' }]
+    expect(attentionReasons(project(), indexActivity([task()], quiet, notes), TODAY, NOW).map(r => r.kind)).toEqual([])
+    expect(lastActivity(project(), indexActivity([task()], quiet, notes))?.source).toBe('linked_note')
+    // A note linking to another project doesn't count for this one, nor does an old one
+    expect(attentionReasons(project(), indexActivity([task()], quiet, [notes[1]]), TODAY, NOW).map(r => r.kind)).toEqual(['stale'])
+    expect(attentionReasons(project(), indexActivity([task()], quiet, [{ projectId: 1, at: '2026-11-01 09:00:00' }]), TODAY, NOW).map(r => r.kind)).toEqual(['stale'])
+  })
+
   it('does not count a review as activity', () => {
     expect(kinds(project({ reviewedAt: '2026-11-30 09:00:00' }), [task()], [log('2026-11-10 09:00:00')])).toEqual(['stale'])
   })
