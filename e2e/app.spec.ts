@@ -130,6 +130,51 @@ test('the Journal: clicking its date opens a calendar that jumps to any past day
   await expect(page.locator('thead th').first()).toHaveText(/^Su/)
 })
 
+// Every point of a month arrow must reach the arrow itself (the month caption used
+// to lie over its inner half, so only the outer edge turned the month).
+async function expectArrowsFullyClickable(page: Page) {
+  for (const name of ['Go to the Previous Month', 'Go to the Next Month']) {
+    const arrow = page.getByRole('button', { name }).last()
+    await expect(arrow).toBeVisible()
+    const box = (await arrow.boundingBox())!
+    const missed = await page.evaluate(({ name, box }) => {
+      const buttons = [...document.querySelectorAll(`button[aria-label="${name}"]`)]
+      const target = buttons[buttons.length - 1]
+      const out: string[] = []
+      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.2, 0.5, 0.8]) {
+        const x = box.x + box.width * fx, y = box.y + box.height * fy
+        const hit = document.elementFromPoint(x, y)
+        if (!hit || !target.contains(hit)) out.push(`${fx},${fy} → ${hit?.tagName}.${hit?.className}`)
+      }
+      return out
+    }, { name, box })
+    expect(missed, name).toEqual([])
+  }
+  // Clicking the inner edge of each arrow turns the month back and forward again
+  const caption = page.locator('[role=grid]').last()
+  const before = await caption.getAttribute('aria-label')
+  const prev = (await page.getByRole('button', { name: 'Go to the Previous Month' }).last().boundingBox())!
+  await page.mouse.click(prev.x + prev.width - 3, prev.y + prev.height / 2)
+  await expect(caption).not.toHaveAttribute('aria-label', before!)
+  const next = (await page.getByRole('button', { name: 'Go to the Next Month' }).last().boundingBox())!
+  await page.mouse.click(next.x + 3, next.y + next.height / 2)
+  await expect(caption).toHaveAttribute('aria-label', before!)
+}
+
+test('date pickers: the whole of each month arrow turns the month', async ({ page }) => {
+  await startFresh(page)
+  // Task form date picker
+  await page.keyboard.press('ControlOrMeta+Shift+T')
+  await page.getByRole('dialog').locator('button:has(svg.lucide-calendar)').last().click()
+  await expectArrowsFullyClickable(page)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  // Journal picker (month and year menus in the caption)
+  await page.goto('/journal')
+  await page.getByTitle('Pick a date').click()
+  await expectArrowsFullyClickable(page)
+})
+
 test('the display name reaches the tab title and the installed-app manifest', async ({ page }) => {
   await startFresh(page)
   await page.evaluate(() => navigator.serviceWorker.ready)

@@ -24,13 +24,17 @@ function Calendar({ className, classNames, showOutsideDays = true, fixedWeeks = 
         dropdowns: 'flex items-center gap-3',
         dropdown_root: 'relative inline-flex items-center rounded-md px-1 hover:bg-accent focus-within:ring-1 focus-within:ring-ring',
         dropdown: 'absolute inset-0 w-full cursor-pointer opacity-0',
-        nav: 'flex items-center gap-1',
+        // The arrows sit above the month caption (which spans the full width and
+        // comes later in the page, so it used to cover their inner half and only
+        // the outer edge turned the month). The nav row lets clicks through so
+        // the caption's month / year menus still work.
+        nav: 'absolute inset-x-0 top-0 z-10 pointer-events-none',
         button_previous: cn(
-          'absolute left-0 top-0 h-9 w-9 bg-transparent p-0 opacity-50 hover:opacity-100',
+          'pointer-events-auto absolute left-0 top-0 h-9 w-9 bg-transparent p-0 opacity-50 hover:opacity-100',
           'inline-flex items-center justify-center rounded-md border border-input hover:bg-accent',
         ),
         button_next: cn(
-          'absolute right-0 top-0 h-9 w-9 bg-transparent p-0 opacity-50 hover:opacity-100',
+          'pointer-events-auto absolute right-0 top-0 h-9 w-9 bg-transparent p-0 opacity-50 hover:opacity-100',
           'inline-flex items-center justify-center rounded-md border border-input hover:bg-accent',
         ),
         month_grid: 'w-full border-collapse space-y-1',
