@@ -238,6 +238,10 @@ button.hashtag:hover {
 .dark .prose a {
   color: oklch(0.707 0.165 254.624); /* blue-400 */
 }
+/* A web link in the editor opens on click (MarkdownField), so it shows a hand */
+.wiki-link-styles .ProseMirror a[href] {
+  cursor: pointer;
+}
 
 /* Tighter list spacing in prose (editor + read-only renderer) */
 .prose ul, .prose ol {

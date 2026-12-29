@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { assetsSupported, saveAssetImage, buildAssetSrc, DEFAULT_ASSET_WIDTH } from '@/db/assets'
 import { findHashtags, tagKey } from '@/lib/tags'
 import { entityRoute } from '@/lib/wikiRoutes'
+import { externalHref, openExternal } from '@/lib/externalLink'
 import { findWikiEntity } from '@/lib/wikiLinks'
 import { useTagNames } from '@/hooks/useTagNames'
 import { LinkDialog, type LinkDraft } from '@/components/LinkDialog'
@@ -261,8 +262,21 @@ export function MarkdownField({ id, label, headerLabel, value, onChange, placeho
   // so preventDefault() stops the cursor from moving into the [[Name]] text
   // and triggering the suggestion dropdown).
   const handleWikiLinkMouseDown = (e: React.MouseEvent) => {
-    if (!enableWikiLinks) return
     const target = e.target as HTMLElement
+    // A web link opens in a new browser tab on a left click (plain or ⌘/Ctrl),
+    // like a [[link]] (the editor's own openOnClick is off, so before 4.7.3
+    // nothing happened). preventDefault keeps the caret where it was. Right-click
+    // still gives the browser's Copy link; Alt-click places the caret in the
+    // link text (Shift-click extends the selection), and ⌘/Ctrl+Shift+K edits it.
+    if (e.button === 0 && !e.shiftKey && !e.altKey) {
+      const href = externalHref((target.closest?.('a[href]') as HTMLAnchorElement | null)?.getAttribute('href'))
+      if (href) {
+        e.preventDefault()
+        openExternal(href)
+        return
+      }
+    }
+    if (!enableWikiLinks) return
     // #tag — needs ⌘/Ctrl so a plain click can still place the caret to edit it
     const tagEl = target.closest?.('.hashtag') as HTMLElement | null
     if (tagEl && (e.metaKey || e.ctrlKey)) {

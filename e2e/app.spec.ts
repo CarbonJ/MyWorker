@@ -961,6 +961,45 @@ test('the link dialog inserts the link on Enter from either box, in the rich edi
   await expect(raw).toHaveValue(/\[raw\]\(https:\/\/example\.net\)$/)
 })
 
+test('a web link in a note opens in a new browser tab when clicked; the note is unchanged', async ({ page, context }) => {
+  await startFresh(page)
+  await context.route('https://example.com/**', r => r.fulfill({ contentType: 'text/html', body: '<title>Example</title>ok' }))
+  await page.goto('/notebook')
+  await page.getByTitle('New page').click()
+  const editor = page.locator('.ProseMirror').last()
+  await editor.click()
+  await page.keyboard.type('see the site')
+  await page.keyboard.press('Shift+Home')
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await page.keyboard.type('example.com/report')
+  await page.keyboard.press('Enter')
+  const link = editor.locator('a[href="https://example.com/report"]')
+  await expect(link).toHaveText('see the site')
+  await expect(editor).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' after')
+  await expect(editor).toHaveText('see the site after')
+
+  // A plain click opens it in a new tab (not inside the app) and leaves the text alone
+  const [tab] = await Promise.all([context.waitForEvent('page'), link.click()])
+  await tab.waitForLoadState()
+  expect(tab.url()).toBe('https://example.com/report')
+  expect(await tab.evaluate(() => window.opener)).toBeNull()
+  await tab.close()
+  await expect(page).toHaveURL(/\/notebook/)
+  await expect(editor).toHaveText('see the site after')
+
+  // Right-click and Alt-click don't open anything (Copy link / place the caret)
+  let opened = 0
+  context.on('page', () => { opened++ })
+  await link.click({ button: 'right' })
+  await page.keyboard.press('Escape')
+  await link.click({ modifiers: ['Alt'] })
+  await page.keyboard.type('X')
+  await expect(editor).toContainText('X')
+  expect(opened).toBe(0)
+})
+
 test('Projects screen: sections by Area open and close and are remembered; the screen can show only projects or only tasks', async ({ page }) => {
   await startFresh(page)
   const project = (id: number, name: string, areaId: number | null) => ({
