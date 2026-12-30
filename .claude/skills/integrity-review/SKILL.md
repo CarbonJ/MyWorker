@@ -51,7 +51,7 @@ All text is saved via `editorMarkdown()` in `src/tiptap/markdownExtensions.ts` (
 - Any change to editor extensions, tiptap/tiptap-markdown/prosemirror versions, `markdownSerializerFix.ts` or `markdownEscapes.ts`: run the round-trip test, then add the new content type to its CORPUS/EXACT lists.
 - Formatting the user can apply but markdown can't store (underline, colours, alignment) must be disabled, not silently dropped on save.
 - Post-processing regexes on saved markdown must skip code blocks and inline code.
-- Known, accepted reformatting (displays the same): `*` → `\*`, `~` → `\~`, `<`/`>` → `&lt;`/`&gt;`, `+`/`*` bullets → `-`, setext → `#` headings, tab → space, blank lines become ` ` placeholder lines.
+- Known, accepted reformatting (displays the same): `*` → `\*`, `~` → `\~`, `<`/`>` → `&lt;`/`&gt;`, `+`/`*` bullets → `-`, setext → `#` headings, tab → space, blank lines become ` ` placeholder lines, a checklist saved loose by an older version (blank line between items) is saved tight.
 - For a new suspected corruption, reproduce it in the test first (add the failing case), then fix.
 
 ### 2b. Database and schema

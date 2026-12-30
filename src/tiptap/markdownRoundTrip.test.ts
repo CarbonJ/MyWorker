@@ -123,7 +123,7 @@ describe('markdown round trip', () => {
   })
 
   it('a long note mixing everything is unchanged after many saves', () => {
-    // Written as the editor saves it (a nested checklist has blank lines between items)
+    // Written as the editor saves it
     const note = [
       '# Vendor review',
       '',
@@ -134,9 +134,7 @@ describe('markdown round trip', () => {
       '',
       '- [ ] Send [[Budget Review]] pack\\',
       '  by Friday',
-      '',
       '  - [ ] attach `contract_v2.pdf`',
-      '',
       '- [x] ~~Call legal~~',
       '',
       '1. First, *then*',
@@ -160,6 +158,21 @@ describe('markdown round trip', () => {
     expect(saved.trimEnd()).toBe(note)
     for (let i = 0; i < 5; i++) saved = save(saved)
     expect(saved.trimEnd()).toBe(note)
+  })
+
+  it('a checklist is saved without blank lines between items (before 4.7.4 each item had one)', () => {
+    const tight = '- [ ] Alpha\n- [ ] Beta [[Dana Lee]] #risk\n  - [ ] sub\n- [x] Gamma'
+    expect(save(tight)).toBe(tight)
+    // A checklist saved by an older version tightens on its next save, keeping every word
+    expect(save('- [ ] Alpha\n\n- [ ] Beta [[Dana Lee]] #risk\n\n  - [ ] sub\n\n- [x] Gamma')).toBe(tight)
+    // An item with a second paragraph keeps it and is stable
+    const twoParas = save('- [ ] Alpha\n\n  more about alpha\n\n- [ ] Beta')
+    expect(words(twoParas)).toBe(words('Alpha more about alpha Beta'))
+    expect(save(twoParas)).toBe(twoParas)
+    // A blank line written after the list stays; bullet lists are as before
+    expect(save('- [ ] a\n- [ ] b\n\n\u00A0\n\nafter')).toBe('- [ ] a\n- [ ] b\n\n\u00A0\n\nafter')
+    expect(save('- a\n- b')).toBe('- a\n- b')
+    expect(save('- a\n\n- b')).toBe('- a\n\n- b')
   })
 
   it('a quote damaged by the old line-break bug loads nested; repaired, it loads as one quote and saves unchanged', () => {

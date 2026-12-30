@@ -20,6 +20,10 @@
  *    the quote marker or indent twice ("> > a"), adding another level on every
  *    save. Line breaks are written as text (see nodes.hardBreak below).
  *
+ * 3a. Loose checklists: every checklist was saved with a blank line between
+ *    items (plain state without tightLists), so other markdown readers showed
+ *    big gaps between tasks. Checklists are now saved tight.
+ *
  * 4. Over-escaped HTML characters: every < and > was saved as &lt; / &gt;,
  *    so "5 < 6" and "->" read badly in the raw text and the Markdown copy.
  *    Only a "<" that could start an HTML tag or comment (<div>, </p>, <!--)
@@ -56,7 +60,7 @@ interface TiptapMarkdownSerializer {
 // The state's constructor and output are public at runtime but left out of
 // prosemirror-markdown's type declarations.
 const PlainState = MarkdownSerializerState as unknown as new (
-  nodes: Record<string, NodeSerializer>, marks: unknown, options: { hardBreakNodeName: string },
+  nodes: Record<string, NodeSerializer>, marks: unknown, options: { hardBreakNodeName: string, tightLists: boolean },
 ) => SerializerState
 
 /** Escapes only a "<" that could open an HTML tag, comment or declaration. */
@@ -134,7 +138,11 @@ export const MarkdownSerializerFix = Extension.create({
       nodes.text = (state, node) => {
         state.text(escapeHtmlStart(node.text ?? ''))
       }
-      const state = new PlainState(nodes, serializer.marks, { hardBreakNodeName: 'hardBreak' })
+      // tightLists: a list without its own "tight" attribute (checklists: tiptap-
+      // markdown only gives bullet and numbered lists one) is written without
+      // blank lines between items, as the Markdown extension is configured.
+      // Before 4.7.4 every checklist was saved with a blank line after each item.
+      const state = new PlainState(nodes, serializer.marks, { hardBreakNodeName: 'hardBreak', tightLists: true })
       state.renderContent(content)
       return state.out
     }

@@ -55,6 +55,42 @@ export function markdownToPasteHtml(editor: Editor, text: string): string {
   return root.innerHTML
 }
 
+// A line that looks blank: only spaces and invisible characters (non-breaking
+// and other Unicode spaces, zero-width spaces/joiners, the BOM).
+const LOOKS_BLANK = /^[\s\u00a0\u1680\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]*$/
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/
+
+/**
+ * Text copied from other apps (Outlook, Teams, Copilot, web pages) often has
+ * "blank" lines holding a non-breaking or zero-width space. Markdown reads such
+ * a line as text, so between list items it became an extra line in each task
+ * (big gaps that can't be seen in the raw text). Between list items, such a line
+ * is made truly blank; elsewhere it is left alone, so a deliberate blank line
+ * between paragraphs (the app saves one as a non-breaking-space line) is kept.
+ * Code blocks are left alone. Windows line endings become plain newlines.
+ */
+export function cleanPastedText(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  // Lines inside a ``` / ~~~ code block are never changed
+  let fence: string | null = null
+  const inCode = lines.map(l => {
+    const m = /^\s{0,3}(`{3,}|~{3,})/.exec(l)
+    if (fence) { if (m && m[1][0] === fence[0] && m[1].length >= fence.length) fence = null; return true }
+    if (m) { fence = m[1]; return true }
+    return false
+  })
+  const blank = lines.map((l, i) => !inCode[i] && LOOKS_BLANK.test(l))
+  const nearest = (i: number, step: number) => {
+    for (let j = i + step; j >= 0 && j < lines.length; j += step) if (!blank[j]) return inCode[j] ? null : lines[j]
+    return null
+  }
+  return lines.map((l, i) => {
+    if (!blank[i] || l === '') return l
+    const before = nearest(i, -1), after = nearest(i, 1)
+    return before !== null && after !== null && LIST_ITEM.test(after) && (LIST_ITEM.test(before) || /^\s/.test(before)) ? '' : l
+  }).join('\n')
+}
+
 /** Set while pasteHTML runs, so the handler inserts the slice it fitted. */
 let fitting: { view: EditorView, lead: string, trail: string } | null = null
 
@@ -74,7 +110,8 @@ function insertFitted(view: EditorView, slice: Slice, lead: string, trail: strin
 }
 
 /** Paste Markdown text at the selection. Returns false if the editor didn't take it. */
-export function pasteMarkdown(view: EditorView, editor: Editor, text: string): boolean {
+export function pasteMarkdown(view: EditorView, editor: Editor, raw: string): boolean {
+  const text = cleanPastedText(raw)
   const oneLine = !text.includes('\n')
   fitting = {
     view,

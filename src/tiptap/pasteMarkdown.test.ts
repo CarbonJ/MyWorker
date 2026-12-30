@@ -10,7 +10,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { Slice } from '@tiptap/pm/model'
 import { editorMarkdown, markdownExtensions } from './markdownExtensions'
-import { MarkdownTextPaste } from './pasteMarkdown'
+import { MarkdownTextPaste, cleanPastedText } from './pasteMarkdown'
 
 const editors: Editor[] = []
 afterEach(() => { while (editors.length) editors.pop()!.destroy() })
@@ -58,8 +58,30 @@ describe('pasting Markdown text', () => {
     expect(pasted(md)).toBe(md)
   })
 
-  it('a checklist is saved with a blank line between items, as when it is loaded', () => {
-    expect(pasted('- [ ] todo\n- [x] done')).toBe('- [ ] todo\n\n- [x] done')
+  it('a pasted checklist is saved as written, without blank lines between items', () => {
+    expect(pasted('- [ ] todo\n- [x] done')).toBe('- [ ] todo\n- [x] done')
+    expect(pasted('- [ ] todo\r\n- [ ] next\r\n- [x] done\r\n')).toBe('- [ ] todo\n- [ ] next\n- [x] done')
+    expect(pasted('- [ ] todo\n\n- [x] done')).toBe('- [ ] todo\n- [x] done')
+  })
+
+  it('a checklist from another app with invisible characters on its "blank" lines has no gaps', () => {
+    const want = '- [ ] Alpha\n- [ ] Beta\n- [x] Gamma'
+    for (const gap of ['\u00a0', '\u200b', ' \u00a0 ', '\ufeff', '\t', '\u00a0\n\n\u00a0', '\n\u00a0\n']) {
+      const text = ['- [ ] Alpha', gap, '- [ ] Beta', gap, '- [x] Gamma'].join('\n')
+      expect(pasted(text), JSON.stringify(gap)).toBe(want)
+      expect(pasted(text.replace(/\n/g, '\r\n')), 'CRLF ' + JSON.stringify(gap)).toBe(want)
+    }
+    expect(pasted('- one\n\u00a0\n- two')).toBe('- one\n\n- two')
+  })
+
+  it('cleans only lines between list items, so a blank line between paragraphs is kept', () => {
+    expect(cleanPastedText('Para one\n\n\u00a0\n\nPara two')).toBe('Para one\n\n\u00a0\n\nPara two')
+    expect(cleanPastedText('- a\n\u00a0\nNot a list')).toBe('- a\n\u00a0\nNot a list')
+    expect(cleanPastedText('- a\n  more\n\u200b\n- b')).toBe('- a\n  more\n\n- b')
+    expect(cleanPastedText('1. a\r\n\u00a0\r\n2. b')).toBe('1. a\n\n2. b')
+    expect(cleanPastedText('```\n- a\n\u00a0\n```')).toBe('```\n- a\n\u00a0\n```')
+    expect(cleanPastedText('```\n- a\n\u00a0\n- b\n```\n- c\n\u00a0\n- d')).toBe('```\n- a\n\u00a0\n- b\n```\n- c\n\n- d')
+    expect(cleanPastedText('a\u00a0b')).toBe('a\u00a0b')
   })
 
   it('keeps each line of pasted text (an address, an email) on its own line', () => {

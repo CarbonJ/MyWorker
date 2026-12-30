@@ -1000,6 +1000,37 @@ test('a web link in a note opens in a new browser tab when clicked; the note is 
   expect(opened).toBe(0)
 })
 
+test('a checklist pasted from another app (invisible characters on its blank lines) saves and shows without gaps', async ({ page }) => {
+  await startFresh(page)
+  const backup = {
+    version: 3, appVersion: '0.0.0', dropdownOptions: [], contacts: [], savedViews: [], trash: [], journalEntries: [], tasks: [], workLogEntries: [], notebookPages: [],
+    projects: [{ id: 1, work_item: 'P', work_desc: '', rag_status: 'Green', latest_status: '', stakeholders: '[]', product_area_id: null,
+      tags: '[]', outcome: 'o', business_value: 'b', created_at: '2026-01-05 08:00:00', updated_at: '2026-01-05 08:00:00' }],
+  }
+  await page.goto('/settings?tab=data')
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.getByRole('button', { name: 'Replace' }).click()
+  await expect(page.getByText('Data imported successfully')).toBeVisible()
+  await page.goto('/projects/1')
+  const box = page.locator('#worklog-entry-note')
+  await box.click()
+  await box.evaluate(el => {
+    const dt = new DataTransfer()
+    dt.setData('text/plain', '- [ ] Alpha task\r\n\u00a0\r\n- [ ] Beta task\r\n\u200b\r\n- [x] Gamma task\r\n')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  await expect(box.locator('li')).toHaveCount(3)
+  await expect(box.locator('li br:not(.ProseMirror-trailingBreak)')).toHaveCount(0)
+  await page.getByRole('button', { name: '+ Add Entry' }).click()
+  await expect.poll(async () => (await readFolderJson(page, 'myworker-data.json'))?.workLogEntries?.[0]?.note)
+    .toBe('- [ ] Alpha task\n- [ ] Beta task\n- [x] Gamma task')
+  // The saved entry shows the three tasks one under another
+  const entry = page.locator('.prose').filter({ hasText: 'Gamma task' }).first()
+  const tops = await entry.locator('li').evaluateAll(els => els.map(e => e.getBoundingClientRect().top))
+  expect(tops).toHaveLength(3)
+  expect(tops[2] - tops[0]).toBeLessThan(70)
+})
+
 test('Projects screen: sections by Area open and close and are remembered; the screen can show only projects or only tasks', async ({ page }) => {
   await startFresh(page)
   const project = (id: number, name: string, areaId: number | null) => ({
